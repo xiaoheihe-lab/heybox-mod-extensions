@@ -49,7 +49,7 @@ function nameKey(value: string): string {
 }
 
 function isValidModName(value: string): boolean {
-  return Boolean(value) && !invalidName.test(value) && !value.includes('/') && !value.includes('\\')
+  return Boolean(value) && !invalidName.test(value) && !value.includes('/') && !value.includes('\\') && !nameKey(value).startsWith('dlc')
 }
 
 function isLockedModName(value: string): boolean {
@@ -260,11 +260,25 @@ export function validateWitcherLoadOrder(_previous: LoadOrderEntry[], current: L
 export async function serializeWitcherLoadOrder(entries: LoadOrderEntry[]): Promise<void> {
   const filePath = await resolveModsSettingsPath()
   const before = await readText(filePath) || ''
+  const keepSections = new Set<string>()
   const changes = entries.flatMap((entry, index) => {
     const name = normalizeName((entry.data as WitcherEntryData).modName)
+    keepSections.add(name.toLowerCase())
     return [{ section: name, key: 'Enabled', value: entry.enabled ? '1' : '0' }, { section: name, key: 'Priority', value: String(index + 1) }]
   })
-  await atomicWrite(filePath, patchIni(before, changes))
+  await atomicWrite(filePath, patchIni(before, changes, { keepSections }))
+}
+
+export function sortEntriesAlphabetically<T extends LoadOrderEntry>(entries: T[]): T[] {
+  const locked = entries.filter(entry => Boolean((entry.data as WitcherEntryData | undefined)?.locked || entry.locked))
+  const rest = entries
+    .filter(entry => !((entry.data as WitcherEntryData | undefined)?.locked || entry.locked))
+    .sort((left, right) => {
+      const a = nameKey(normalizeName((left.data as WitcherEntryData | undefined)?.modName || left.name))
+      const b = nameKey(normalizeName((right.data as WitcherEntryData | undefined)?.modName || right.name))
+      return a < b ? -1 : a > b ? 1 : left.id.localeCompare(right.id)
+    })
+  return [...locked, ...rest]
 }
 
 export function registerWitcherLoadOrder(context: IExtensionContext, options?: {
@@ -323,4 +337,26 @@ export function registerWitcherLoadOrder(context: IExtensionContext, options?: {
   context.registerExtensionAction(GAME_ID, 'deployWitcherLoadOrder', () => (
     context.api.loadOrder.deploy(LOAD_ORDER_PROVIDER_ID)
   ))
+  context.registerExtensionAction(GAME_ID, 'sortWitcherLoadOrderAlphabetically', async () => {
+    const filePath = await resolveModsSettingsPath()
+    const before = await readText(filePath) || ''
+    const sections = parseSettings(before)
+    const locked = sections.filter(section => isLockedModName(section.name))
+    const rest = sections
+      .filter(section => !isLockedModName(section.name))
+      .sort((left, right) => {
+        const a = nameKey(left.name), b = nameKey(right.name)
+        return a < b ? -1 : a > b ? 1 : 0
+      })
+    const ordered = [...locked, ...rest]
+    if (ordered.length > 0) {
+      const keepSections = new Set(ordered.map(section => section.name.toLowerCase()))
+      const changes = ordered.flatMap((section, index) => [
+        { section: section.name, key: 'Enabled', value: section.enabled === false ? '0' : '1' },
+        { section: section.name, key: 'Priority', value: String(index + 1) },
+      ])
+      await atomicWrite(filePath, patchIni(before, changes, { keepSections }))
+    }
+    return context.api.loadOrder.deploy(LOAD_ORDER_PROVIDER_ID)
+  })
 }

@@ -10,6 +10,17 @@ export interface MergeContext {
 }
 export interface MergeResult { data: string; baseData?: string; state?: Record<string, unknown> }
 export interface ToolContext { gamePath: string; mods: LoadOrderModSnapshot[] }
+export type ToolDownloadSource =
+  | { kind: 'heybox'; modId: number | string; fileId?: number | string }
+  | { kind: 'github'; repo: string; assetPattern?: string; minVersion?: string }
+export interface ToolPackageSpec {
+  source: ToolDownloadSource
+  installDir: string
+  probeFiles: string[]
+  rootAnchor?: string
+  preserveFiles?: string[]
+  excludeFiles?: string[]
+}
 export type WitcherRuntime = IExtensionContext & {
   registerFileMerge(registration: {
     id: string; test(target: string, gamePath: string): boolean | Promise<boolean>
@@ -17,11 +28,14 @@ export type WitcherRuntime = IExtensionContext & {
   }): void
   registerModTool(registration: {
     id: string; title: string
+    package?: ToolPackageSpec
     executable(context: ToolContext): Promise<{ path: string; cwd?: string; args?: string[] }>
     status?(context: ToolContext): Promise<Record<string, unknown>>
+    afterInstall?(context: ToolContext): Promise<void>
     beforeRun?(context: ToolContext): Promise<void>
     afterRun?(context: ToolContext & { exitCode: number | null }): Promise<void>
   }): void
+  registerRequiredModTools?(toolIds: string | readonly string[]): void
   api: IExtensionContext['api'] & { util: IExtensionContext['api']['util'] & {
     fileParseApi: {
       parseXmlToObject(text: string): Promise<Record<string, unknown>>

@@ -18,10 +18,10 @@ Game-specific rules stay here; reusable deployment/lifecycle and UI contracts st
 - [x] Fix bare content names, unwrapped DLC and mixed package siblings.
 - [x] Detect 5.0 capabilities and report local-mod switches / long names.
 - [x] Build both projects and run real SDK/adapter lifecycle fixtures.
-- [ ] Supply the published Script Merger prerequisite mod_id.
+- [x] Supply the published Script Merger prerequisite mod_id (`135732`) and sync 0.7.0 `.dll.config`.
 - [ ] Accept the real Script Merger GUI and game compilation on the installed Host.
 - [ ] Equivalent profile/collection lifecycle for backing up and restoring merged output.
-- [ ] Optional one-click repair of 5.0 local-Mod switches (currently warning/manual repair).
+- [x] Optional one-click repair of 5.0 local-Mod switches (`enableWitcherLocalMods` via `ModTools` actions).
 
 Intentional differences: Steam only; Script Merger is delivered as a Heybox prerequisite
 Mod, not downloaded from GitHub. Its published mod_id is still pending. No automatic

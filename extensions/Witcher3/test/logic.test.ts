@@ -32,10 +32,12 @@ function supported(test: any, files: string[]) {
 
 assert.equal(supported(testMixed, ['pack/Mods/modFoo/content/scripts/foo.ws', 'pack/DLC/dlcFoo/content/metadata.store']), true)
 assert.equal(supported(testMixed, ['pack/modFoo/content/scripts/foo.ws', 'pack/dlcFoo/content/metadata.store']), true)
+assert.equal(supported(testMixed, ['Mods/customName/content/scripts/foo.ws', 'dlcFoo/content/metadata.store']), true)
 assert.equal(supported(testScriptMerger, ['WitcherScriptMerger.exe']), true)
 assert.equal(supported(testDlc, ['DLC/dlcFoo/content/metadata.store']), true)
 assert.equal(supported(testMenu, ['pack/bin/config/r4game/user_config_matrix/pc/input.xml']), true)
-assert.equal(supported(testMenu, ['modFoo/content/scripts/foo.xml.part.txt']), true)
+assert.equal(supported(testMenu, ['modFoo/content/scripts/input.settings.part.txt']), true)
+assert.equal(supported(testMenu, ['modFoo/content/scripts/foo.xml.part.txt']), false)
 assert.equal(supported(testContent, ['content/scripts/foo.ws']), true)
 assert.equal(supported(testContent, ['pack/modFoo/content/scripts/foo.ws']), true)
 assert.equal(supported(testMods, ['pack/Mods/modFoo/content/scripts/foo.ws']), true)
@@ -58,6 +60,15 @@ assert.deepEqual(installMenu(__testing.entries(['pack/bin/config/r4game/user_con
 assert.deepEqual(installMenu(__testing.entries(['pack/bin/config/r4game/user_config_matrix/pc/input.xml', 'pack/Mods/modFoo/content/scripts/foo.ws'])).instructions.map(i => i.destination), [
   'bin/config/r4game/user_config_matrix/pc/input.xml',
   'Mods/modFoo/content/scripts/foo.ws',
+])
+assert.deepEqual(installMenu(__testing.entries([
+  'pack/bin/config/r4game/user_config_matrix/pc/modFoo.xml',
+  'pack/modFoo/content/scripts/foo.ws',
+  'pack/dlcFoo/content/blob0.bundle',
+])).instructions.map(i => i.destination), [
+  'bin/config/r4game/user_config_matrix/pc/modFoo.xml',
+  'Mods/modFoo/content/scripts/foo.ws',
+  'DLC/dlcFoo/content/blob0.bundle',
 ])
 assert.deepEqual(installMenu(__testing.entries([
   'pack/bin/config/r4game/user_config_matrix/pc/input.xml',
@@ -151,6 +162,9 @@ async function run() {
     { files: ['bin/x64/example.dll'], type: 'root', destination: 'bin/x64/example.dll' },
     { files: ['WitcherScriptMerger.exe', 'Mods/modDummy/content/a.ws'], type: 'script-merger', destination: 'WitcherScriptMerger/WitcherScriptMerger.exe' },
   ]
+  // Ensure routing fixtures evaluate without blocking on missing Script Merger on disk.
+  const prevStat = context.api.util.fs.stat
+  context.api.util.fs.stat = async () => ({ isFile: true })
   for (const fixture of routingCases) {
     let selected: any[] | undefined
     for (const installer of [...installers].sort((left, right) => left[1] - right[1])) {
@@ -160,14 +174,18 @@ async function run() {
     const result = await selected![3](fixture.files, '', {})
     assert.equal(result.instructions[0].destination, fixture.destination)
   }
+  context.api.util.fs.stat = prevStat
 
-  // A pending publication ID must stay absent from setup warnings and local list markers.
-  const unpublished = await actions.getExtensionRequiredMods()
-  assert.equal(unpublished.installed, false)
-  assert.equal(unpublished.requirementConfigured, false)
-  assert.deepEqual(unpublished.requirements, [])
-  assert.equal(unpublished.code, undefined)
-  assert.deepEqual(game.localModFeatures, [])
+  // Configured prerequisite mod_id (135732) is surfaced in setup/required-mods and local list markers.
+  const configured = await actions.getExtensionRequiredMods()
+  assert.equal(configured.installed, false)
+  assert.equal(configured.requirementConfigured, true)
+  assert.equal(configured.requirements[0]?.modId, '135732')
+  assert.equal(configured.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+  assert.deepEqual(game.localModFeatures, [{ modId: 135732, marked: true, mark: { type: 'prerequisite', label: '外部工具' } }])
+  const unconfigured = createScriptMergerSupport(context, async () => 'D:/Witcher 3', '')
+  assert.equal((await unconfigured.getRequiredMods()).requirementConfigured, false)
+  assert.deepEqual(unconfigured.getLocalModFeatures(), [])
   await game.setup({ path: 'D:/Selected Witcher 3' })
   assert.equal((await actions.getScriptMergerStatus()).gamePath, 'D:/Selected Witcher 3')
 
@@ -176,10 +194,11 @@ async function run() {
   const support = createScriptMergerSupport({ api: { util: { path, fs: {
     stat: async (file: string) => { statCalls += 1; return { isFile: present.has(file) } },
   } } } } as any, async () => 'D:/Witcher 3', '123456')
-  assert.deepEqual(support.getLocalModFeatures(), [{ modId: 123456, marked: true, mark: { type: 'prerequisite', label: '前置模组' } }])
+  assert.deepEqual(support.getLocalModFeatures(), [{ modId: 123456, marked: true, mark: { type: 'prerequisite', label: '外部工具' } }])
   const missing = await support.getRequiredMods()
   assert.equal('code' in missing && missing.code, 'EXTENSION_REQUIRED_MODS_MISSING')
   assert.equal(missing.requirements[0].modId, '123456')
+  assert.equal(missing.requirements[0].kind, 'tool')
   assert.equal(missing.requirements[0].requirement, 'enabled')
 
   const layouts: Array<[typeof installContent, string[]]> = [

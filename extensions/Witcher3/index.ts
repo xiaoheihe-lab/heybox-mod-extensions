@@ -6,12 +6,11 @@ import { registerMenuMergers, isNativeMenuXml, documentSettings } from './src/me
 import { resolveModsSettingsPath } from './src/loadOrder'
 import { scriptStyle } from './src/scriptStyle'
 import { readMergeInventory } from './src/mergeInventory'
-import { isRemastered } from './src/edition'
+import { determineExecutable, enableLocalModsInSettings, isRemastered } from './src/edition'
 import { readText } from './src/files'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import {
-  EXECUTABLES,
   CONTENT_MOD_TYPE,
   GAME_ID,
   GAME_NAME,
@@ -100,8 +99,13 @@ function isBackupEntry(entry: Entry): boolean {
   return entry.segments.some(segment => segment.toLowerCase().includes('backup'))
 }
 
+function isSupportedPartFile(entry: Entry): boolean {
+  const basename = entry.segments[entry.segments.length - 1].toLowerCase()
+  return basename.endsWith(PART_SUFFIX) && documentSettings.includes(basename.slice(0, -PART_SUFFIX.length))
+}
+
 function hasPartFile(list: Entry[]): boolean {
-  return list.some(entry => entry.relative.toLowerCase().endsWith(PART_SUFFIX))
+  return list.some(isSupportedPartFile)
 }
 
 function stripTo(entry: Entry, marker: string): string[] {
@@ -199,7 +203,11 @@ function installMenu(list: Entry[], fallbackName?: string): InstallerResult {
       continue
     }
     const contentIndex = indexOfSegment(entry, 'content')
-    if (contentIndex >= 0 || entry.relative.toLowerCase().endsWith(PART_SUFFIX)) {
+    if (contentIndex > 0 && /^dlc/i.test(entry.segments[contentIndex - 1])) {
+      instructions.push(copy(entry.source, `${DLC_PATH}/${entry.segments.slice(contentIndex - 1).join('/')}`))
+      continue
+    }
+    if (contentIndex >= 0 || isSupportedPartFile(entry)) {
       const name = contentIndex > 0 && /^mod/i.test(entry.segments[contentIndex - 1]) ? entry.segments[contentIndex - 1] : modName
       instructions.push(copy(entry.source, `${MODS_PATH}/${name}/${contentIndex >= 0 ? entry.segments.slice(contentIndex).join('/') : entry.segments.at(-1)}`))
     }
@@ -251,9 +259,9 @@ function testWith(predicate: (list: Entry[]) => boolean): InstallerTest {
 }
 
 const testScriptMerger = testWith(hasScriptMerger)
-const testMixed = testWith(list => !hasMenuConfig(list) && (
-  (hasSegment(list, 'mods') && hasSegment(list, 'dlc'))
-  || (hasPrefixedContent(list, 'mod') && hasPrefixedContent(list, 'dlc'))
+const testMixed = testWith(list => !hasMenuConfig(list) && !hasPartFile(list) && (
+  (hasSegment(list, 'mods') || hasPrefixedContent(list, 'mod'))
+  && (hasSegment(list, 'dlc') || hasPrefixedContent(list, 'dlc'))
 ))
 const testDlc = testWith(list => (hasSegment(list, 'dlc') || hasPrefixedContent(list, 'dlc')) && !hasSegment(list, 'mods') && !hasPrefixedContent(list, 'mod'))
 const testMenu = testWith(list => hasMenuConfig(list) || hasPartFile(list))
@@ -303,7 +311,7 @@ export default function main(context: IExtensionContext): boolean {
   context.registerGame({
     id: GAME_ID,
     name: GAME_NAME,
-    executable: EXECUTABLES[0],
+    executable: (discoveredPath?: string) => determineExecutable(discoveredPath || selectedGamePath),
     queryPath: async () => {
       selectedGamePath = await findGame(context)
       return selectedGamePath
@@ -369,6 +377,7 @@ export default function main(context: IExtensionContext): boolean {
   registerType(context, SCRIPT_MERGER_MOD_TYPE, 120, 15, 'Witcher 3 Script Merger', testScriptMerger, files => installScriptMerger(entries(files)))
   context.registerExtensionAction(GAME_ID, 'getScriptMergerStatus', () => scriptMerger.getStatus())
   context.registerExtensionAction(GAME_ID, 'getExtensionRequiredMods', () => scriptMerger.getRequiredMods())
+  context.registerExtensionAction(GAME_ID, 'enableWitcherLocalMods', async () => enableLocalModsInSettings(await resolveGamePath() || ''))
   registerWitcherLoadOrder(context, { mergedOutputs: gamePath => readMergeInventory(extended, gamePath) })
   scriptMerger.registerTool(extended)
   return true

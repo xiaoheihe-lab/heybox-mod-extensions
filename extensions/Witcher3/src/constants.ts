@@ -15,5 +15,4 @@ export const MIXED_MOD_TYPE = `${GAME_ID}-mixed`
 export const SCRIPT_MERGER_MOD_TYPE = `${GAME_ID}-script-merger`
 export const SCRIPT_MERGER_FILENAME = 'WitcherScriptMerger.exe'
 export const SCRIPT_MERGER_DIRECTORY = 'WitcherScriptMerger'
-// Fill in the published Heybox mod ID before enabling prerequisite downloads.
-export const SCRIPT_MERGER_REQUIREMENT_MOD_ID: string | undefined = undefined
+export const SCRIPT_MERGER_REQUIREMENT_MOD_ID: string | undefined = '135732'

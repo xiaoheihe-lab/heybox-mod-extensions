@@ -5,7 +5,7 @@ import { atomicWrite, readText } from './files'
 import { readMergeInventory } from './mergeInventory'
 import { resolveModsSettingsPath, LOAD_ORDER_PROVIDER_ID } from './loadOrder'
 import type { WitcherRuntime, ToolContext } from './runtime'
-import { gameWarnings } from './edition'
+import { gameWarnings, getLocalModSwitchState, isRemastered } from './edition'
 import {
   GAME_ID,
   SCRIPT_MERGER_DIRECTORY,
@@ -36,6 +36,7 @@ export function createScriptMergerSupport(
   const getRequirementItems = () => requirementConfigured ? [{
     key: 'witcher3-script-merger',
     name: 'Witcher 3 Script Merger',
+    kind: 'tool' as const,
     modId: modId!,
     mod_id: modId!,
     modType: SCRIPT_MERGER_MOD_TYPE,
@@ -89,19 +90,25 @@ export function createScriptMergerSupport(
   const getLocalModFeatures = (): LocalModFeature[] => getRequirementItems().map(item => ({
     modId: Number(item.modId),
     marked: true,
-    mark: { type: 'prerequisite', label: '前置模组' },
+    mark: { type: 'prerequisite', label: '外部工具' },
   }))
 
   const registerTool = (api: WitcherRuntime) => {
     const stateFile = (gamePath: string) => path.join(gamePath, SCRIPT_MERGER_DIRECTORY, '.heybox-merge-state.json')
+    const stateNames = [
+      `${SCRIPT_MERGER_FILENAME}.config`,
+      `${SCRIPT_MERGER_FILENAME.replace(/\.exe$/i, '.dll')}.config`,
+      'MergeInventory.xml',
+      '.heybox-merge-state.json',
+    ]
     const fingerprint = async (input: ToolContext) => createHash('sha256').update(JSON.stringify({
       mods: input.mods.filter(mod => mod.enabled && mod.modType !== SCRIPT_MERGER_MOD_TYPE)
         .map(mod => [mod.modKey, mod.versionId, mod.metaInfo.witcher3ModNames, mod.metaInfo.witcher3ScriptStyle]).sort(),
       order: await readText(await resolveModsSettingsPath()) || '',
     })).digest('hex')
-    const configure = async (gamePath: string) => {
-      const file = path.join(gamePath, SCRIPT_MERGER_DIRECTORY, `${SCRIPT_MERGER_FILENAME}.config`)
+    const configureFile = async (file: string, gamePath: string, createIfMissing: boolean) => {
       const text = await readText(file)
+      if (text === undefined && !createIfMissing) return
       const config: any = text ? await api.api.util.fileParseApi.parseXmlToObject(text) : { configuration: {} }
       config.configuration ||= {}
       config.configuration.appSettings ||= [{}]
@@ -117,15 +124,44 @@ export function createScriptMergerSupport(
       }
       await atomicWrite(file, await api.api.util.fileParseApi.buildXmlFromObject(config))
     }
+    const configure = async (gamePath: string) => {
+      const toolRoot = path.join(gamePath, SCRIPT_MERGER_DIRECTORY)
+      await configureFile(path.join(toolRoot, `${SCRIPT_MERGER_FILENAME}.config`), gamePath, true)
+      // Script Merger 0.7.0+ (.NET 9) also ships WitcherScriptMerger.dll.config alongside .exe.config.
+      await configureFile(path.join(toolRoot, `${SCRIPT_MERGER_FILENAME.replace(/\.exe$/i, '.dll')}.config`), gamePath, false)
+    }
     api.registerModTool({
       id: 'witcher3-script-merger', title: 'Script Merger',
+      ...(requirementConfigured ? {
+        package: {
+          source: { kind: 'heybox' as const, modId: Number(modId!) },
+          installDir: SCRIPT_MERGER_DIRECTORY,
+          probeFiles: [SCRIPT_MERGER_FILENAME],
+          rootAnchor: SCRIPT_MERGER_FILENAME,
+          preserveFiles: stateNames,
+          excludeFiles: ['MergeInventory.xml', '.heybox-merge-state.json'],
+        },
+      } : {}),
+      afterInstall: async input => {
+        await configure(input.gamePath)
+      },
       executable: async input => {
         const status = await getStatus(input.gamePath)
-        if (!status.installed) throw new Error('请先安装并启用 Script Merger 前置模组。')
+        if (!status.installed) throw new Error('请先安装 Script Merger 外部工具。')
         return { path: status.executablePath, cwd: path.dirname(status.executablePath) }
       },
       beforeRun: async input => {
-        if (!(await getStatus(input.gamePath)).installed) throw new Error('请先安装并启用 Script Merger 前置模组。')
+        if (!(await getStatus(input.gamePath)).installed) throw new Error('请先安装 Script Merger 外部工具。')
+        if (isRemastered(input.gamePath) && typeof api.api.util.ui?.request === 'function') {
+          const response = await api.api.util.ui.request({
+            type: 'generic',
+            title: '巫师 3 重制版（5.0）脚本合并提示',
+            content: '巫师 3 重制版（5.0）已改用 UTF-8 脚本编码，旧版 Script Merger 合并旧版脚本可能产生编码损坏；使用新版注解（@wrapMethod 等）的 Mod 无需合并。是否仍要继续启动 Script Merger？',
+            confirm: { text: '继续启动' },
+            cancel: { text: '取消' },
+          })
+          if (!response?.confirmed) throw new Error('已取消在巫师 3 重制版（5.0）中启动 Script Merger')
+        }
         await api.api.loadOrder.deploy(LOAD_ORDER_PROVIDER_ID)
         await configure(input.gamePath)
       },
@@ -149,16 +185,23 @@ export function createScriptMergerSupport(
         const needsMerge = Boolean(inventoryError || outputs.some(item => item.missing) || (changed && (outputs.length > 0 || overrideCount > 1)))
         const warnings = await gameWarnings(input.gamePath, input.mods.filter(mod => mod.enabled).flatMap(mod =>
           Array.isArray(mod.metaInfo.witcher3ModNames) ? mod.metaInfo.witcher3ModNames.map(String) : []))
+        const switchState = await getLocalModSwitchState(input.gamePath)
+        const actions = switchState === 'disabled'
+          ? [{ id: 'enable-local-mods', label: '一键开启本地 Mod 开关', actionName: 'enableWitcherLocalMods' }]
+          : []
         return {
           installed: status.installed, needsMerge, attention: needsMerge || !status.installed || warnings.length > 0,
           message: [inventoryError || (!status.installed ? '尚未安装 Script Merger' : needsMerge ? 'Mod 或顺序已变化，建议重新检查脚本合并' : '可打开工具检查脚本冲突'), ...warnings].join('；'),
           outputs, lastRunAt: lastRun.lastRunAt,
+          ...(actions.length ? { actions } : {}),
         }
       },
     })
-    // Tool-owned state is kept separately from packaged defaults and survives disabling the tool.
+    if (requirementConfigured) {
+      api.registerRequiredModTools?.(['witcher3-script-merger'])
+    }
+    // Legacy fallback: tool-owned state is also preserved if manually installed through VFS.
     const savedRoot = (gamePath: string) => path.join(gamePath, '.heybox-witcher3', 'script-merger')
-    const stateNames = [`${SCRIPT_MERGER_FILENAME}.config`, 'MergeInventory.xml', '.heybox-merge-state.json']
     const saveState = async (input: Record<string, unknown>) => {
       const gamePath = String(input.gamePath || '')
       for (const name of stateNames) {

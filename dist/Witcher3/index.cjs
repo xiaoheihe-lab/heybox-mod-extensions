@@ -57,7 +57,18 @@ var import_node_path2 = __toESM(require("node:path"));
 
 // src/ini.ts
 var iniKey = (section, key) => `${section.toLowerCase()}\0${key.toLowerCase()}`;
-function iniValues(text) {
+function inputBindingSignature(value) {
+  const action = /\bAction\s*=\s*([^,)\s]+)/i.exec(value)?.[1]?.toLowerCase();
+  if (!action) return "";
+  const state = /\bState\s*=\s*([^,)\s]+)/i.exec(value)?.[1]?.toLowerCase() || "";
+  return `${action}\0${state}`;
+}
+function iniEntryId(section, key, value, mode = "standard") {
+  if (mode !== "input") return iniKey(section, key);
+  const signature = inputBindingSignature(value);
+  return signature ? `${iniKey(section, key)}\0${signature}` : iniKey(section, key);
+}
+function iniValues(text, mode = "standard") {
   const values = /* @__PURE__ */ new Map();
   let section = "";
   for (const line of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
@@ -69,17 +80,28 @@ function iniValues(text) {
     const pair = /^\s*([^;#=\s][^=]*)=(.*)$/.exec(line);
     if (pair) {
       const key = pair[1].trim();
-      values.set(iniKey(section, key), { section, key, value: pair[2].trim() });
+      const value = pair[2].trim();
+      const id = iniEntryId(section, key, value, mode);
+      values.set(id, { section, key, value, id });
     }
   }
   return values;
 }
-function patchIni(text, changes) {
-  const pending = new Map([...changes].map((value) => [iniKey(value.section, value.key), value]));
+function patchIni(text, changes, options = {}) {
+  const mode = options.mode || "standard";
+  const keepSections = options.keepSections;
+  const pending = /* @__PURE__ */ new Map();
+  for (const value of changes) {
+    const id = value.id || iniEntryId(value.section, value.key, value.value ?? "", mode);
+    pending.set(id, { ...value, id });
+  }
   const output = [];
   const written = /* @__PURE__ */ new Set();
   let section = "";
+  let emittedSection = "";
+  let keepCurrent = true;
   const flush = () => {
+    if (!keepCurrent || !section) return;
     for (const [id, value] of pending) if (value.section.toLowerCase() === section.toLowerCase()) {
       if (value.value !== null && !written.has(id)) output.push(`${value.key}=${value.value}`);
       pending.delete(id);
@@ -90,12 +112,22 @@ function patchIni(text, changes) {
     if (header) {
       flush();
       section = header[1].trim();
+      keepCurrent = !keepSections || keepSections.has(section.toLowerCase());
+      if (keepCurrent) {
+        if (output.length > 0 && output[output.length - 1] === "" && emittedSection && output.length > 1 && output[output.length - 2] === "") {
+          output.pop();
+        }
+        output.push(line);
+        emittedSection = section;
+      }
+      continue;
     }
+    if (!keepCurrent) continue;
     const pair = /^\s*([^;#=\s][^=]*)=(.*)$/.exec(line);
-    const id = pair && iniKey(section, pair[1].trim());
+    const id = pair && iniEntryId(section, pair[1].trim(), pair[2].trim(), mode);
     const value = id ? pending.get(id) : void 0;
     if (!value) output.push(line);
-    else {
+    else if (!written.has(id)) {
       if (value.value !== null) output.push(`${pair[1]}=${value.value}`);
       written.add(id);
     }
@@ -103,13 +135,17 @@ function patchIni(text, changes) {
   flush();
   for (const value of pending.values()) {
     if (value.value === null) continue;
-    if (section.toLowerCase() !== value.section.toLowerCase()) {
-      output.push("", `[${value.section}]`);
-      section = value.section;
+    if (keepSections && !keepSections.has(value.section.toLowerCase())) continue;
+    if (emittedSection.toLowerCase() !== value.section.toLowerCase()) {
+      if (output.length > 0 && output[output.length - 1] !== "") output.push("");
+      output.push(`[${value.section}]`);
+      emittedSection = value.section;
     }
     output.push(`${value.key}=${value.value}`);
   }
-  return output.join("\r\n").replace(/(?:\r\n)+$/, "") + "\r\n";
+  const trimmed = output.join("\r\n").replace(/^(?:\r\n)+/, "").replace(/(?:\r\n)+$/, "");
+  return trimmed ? `${trimmed}\r
+` : "";
 }
 
 // src/files.ts
@@ -156,7 +192,7 @@ var MIXED_MOD_TYPE = `${GAME_ID}-mixed`;
 var SCRIPT_MERGER_MOD_TYPE = `${GAME_ID}-script-merger`;
 var SCRIPT_MERGER_FILENAME = "WitcherScriptMerger.exe";
 var SCRIPT_MERGER_DIRECTORY = "WitcherScriptMerger";
-var SCRIPT_MERGER_REQUIREMENT_MOD_ID = void 0;
+var SCRIPT_MERGER_REQUIREMENT_MOD_ID = "135732";
 
 // src/loadOrder.ts
 var LOAD_ORDER_PROVIDER_ID = "witcher3-mods";
@@ -171,7 +207,7 @@ function nameKey(value) {
   return value.toLocaleLowerCase("en-US");
 }
 function isValidModName(value) {
-  return Boolean(value) && !invalidName.test(value) && !value.includes("/") && !value.includes("\\");
+  return Boolean(value) && !invalidName.test(value) && !value.includes("/") && !value.includes("\\") && !nameKey(value).startsWith("dlc");
 }
 function isLockedModName(value) {
   return nameKey(value).startsWith("mod0000_");
@@ -363,11 +399,13 @@ function validateWitcherLoadOrder(_previous, current) {
 async function serializeWitcherLoadOrder(entries2) {
   const filePath = await resolveModsSettingsPath();
   const before = await readText(filePath) || "";
+  const keepSections = /* @__PURE__ */ new Set();
   const changes = entries2.flatMap((entry, index) => {
     const name = normalizeName(entry.data.modName);
+    keepSections.add(name.toLowerCase());
     return [{ section: name, key: "Enabled", value: entry.enabled ? "1" : "0" }, { section: name, key: "Priority", value: String(index + 1) }];
   });
-  await atomicWrite(filePath, patchIni(before, changes));
+  await atomicWrite(filePath, patchIni(before, changes, { keepSections }));
 }
 function registerWitcherLoadOrder(context, options) {
   context.registerPostInstallerAttributeExtractor(100, (input) => {
@@ -421,6 +459,26 @@ function registerWitcherLoadOrder(context, options) {
   };
   context.registerLoadOrder(registration);
   context.registerExtensionAction(GAME_ID, "deployWitcherLoadOrder", () => context.api.loadOrder.deploy(LOAD_ORDER_PROVIDER_ID));
+  context.registerExtensionAction(GAME_ID, "sortWitcherLoadOrderAlphabetically", async () => {
+    const filePath = await resolveModsSettingsPath();
+    const before = await readText(filePath) || "";
+    const sections = parseSettings(before);
+    const locked = sections.filter((section) => isLockedModName(section.name));
+    const rest = sections.filter((section) => !isLockedModName(section.name)).sort((left, right) => {
+      const a = nameKey(left.name), b = nameKey(right.name);
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+    const ordered = [...locked, ...rest];
+    if (ordered.length > 0) {
+      const keepSections = new Set(ordered.map((section) => section.name.toLowerCase()));
+      const changes = ordered.flatMap((section, index) => [
+        { section: section.name, key: "Enabled", value: section.enabled === false ? "0" : "1" },
+        { section: section.name, key: "Priority", value: String(index + 1) }
+      ]);
+      await atomicWrite(filePath, patchIni(before, changes, { keepSections }));
+    }
+    return context.api.loadOrder.deploy(LOAD_ORDER_PROVIDER_ID);
+  });
 }
 
 // src/scriptMerger.ts
@@ -461,20 +519,49 @@ async function readMergeInventory(context, gamePath) {
 var import_node_fs2 = __toESM(require("node:fs"));
 var import_node_path4 = __toESM(require("node:path"));
 function isRemastered(gamePath) {
+  if (!gamePath) return false;
   const exists = (relative) => import_node_fs2.default.existsSync(import_node_path4.default.join(gamePath, relative));
-  return !exists("bin/x64/witcher3.exe") && (exists("bin/x64_DX12/witcher3.exe") || exists("dlc-tombstones") || exists("bin/config/base/freecamera.ini"));
+  return !exists(EXECUTABLES[0]) && (exists(EXECUTABLES[1]) || exists("dlc-tombstones") || exists("bin/config/base/freecamera.ini"));
+}
+function determineExecutable(gamePath) {
+  if (gamePath) {
+    try {
+      if (import_node_fs2.default.existsSync(import_node_path4.default.join(gamePath, EXECUTABLES[1]))) return EXECUTABLES[1];
+    } catch {
+    }
+  }
+  return EXECUTABLES[0];
+}
+async function resolveDx12UserSettingsPath() {
+  return import_node_path4.default.join(import_node_path4.default.dirname(await resolveModsSettingsPath()), "dx12user.settings");
+}
+async function getLocalModSwitchState(gamePath) {
+  if (!isRemastered(gamePath)) return "not-applicable";
+  const text = await readText(await resolveDx12UserSettingsPath());
+  if (text === void 0) return "missing-file";
+  const values = iniValues(text);
+  const disabled = ["Enabled", "EnabledLocal"].some((key) => /^(false|0)$/i.test(values.get(iniKey("ContentManager/Mods", key))?.value || ""));
+  return disabled ? "disabled" : "ok";
+}
+async function enableLocalModsInSettings(gamePath) {
+  const filePath = await resolveDx12UserSettingsPath();
+  if (!isRemastered(gamePath)) return { updated: false, filePath };
+  const text = await readText(filePath);
+  if (text === void 0) throw new Error("\u7F3A\u5C11 dx12user.settings\uFF0C\u8BF7\u5148\u8FD0\u884C\u4E00\u6B21\u6E38\u620F\u4EE5\u751F\u6210\u8BBE\u7F6E\u6587\u4EF6");
+  const patched = patchIni(text, [
+    { section: "ContentManager/Mods", key: "Enabled", value: "true" },
+    { section: "ContentManager/Mods", key: "EnabledLocal", value: "true" }
+  ]);
+  if (patched === text) return { updated: false, filePath };
+  await atomicWrite(filePath, patched);
+  return { updated: true, filePath };
 }
 async function gameWarnings(gamePath, modNames) {
   if (!isRemastered(gamePath)) return [];
   const warnings = [];
-  const text = await readText(import_node_path4.default.join(import_node_path4.default.dirname(await resolveModsSettingsPath()), "dx12user.settings"));
-  if (text === void 0) warnings.push("\u8BF7\u5148\u8FD0\u884C\u4E00\u6B21\u6E38\u620F\u4EE5\u751F\u6210\u8BBE\u7F6E\u6587\u4EF6");
-  else {
-    const values = iniValues(text);
-    if (["Enabled", "EnabledLocal"].some((key) => /^(false|0)$/i.test(values.get(iniKey("ContentManager/Mods", key))?.value || ""))) {
-      warnings.push("\u6E38\u620F\u5185\u5DF2\u5173\u95ED Mod \u6216\u672C\u5730 Mod\uFF0C\u8BF7\u5728\u6E38\u620F\u8BBE\u7F6E\u4E2D\u5F00\u542F");
-    }
-  }
+  const state = await getLocalModSwitchState(gamePath);
+  if (state === "missing-file") warnings.push("\u8BF7\u5148\u8FD0\u884C\u4E00\u6B21\u6E38\u620F\u4EE5\u751F\u6210\u8BBE\u7F6E\u6587\u4EF6");
+  else if (state === "disabled") warnings.push("\u6E38\u620F\u5185\u5DF2\u5173\u95ED Mod \u6216\u672C\u5730 Mod\uFF0C\u8BF7\u5728\u6E38\u620F\u8BBE\u7F6E\u4E2D\u5F00\u542F");
   const longNames = modNames.filter((name) => name.length > 63);
   if (longNames.length) warnings.push(`Mod \u6587\u4EF6\u5939\u540D\u79F0\u8D85\u8FC7 63 \u4E2A\u5B57\u7B26\uFF0C\u6E38\u620F\u53EF\u80FD\u5FFD\u7565\uFF1A${longNames.join("\u3001")}`);
   return warnings;
@@ -494,6 +581,7 @@ function createScriptMergerSupport(context, resolveGamePath, modId = SCRIPT_MERG
   const getRequirementItems = () => requirementConfigured ? [{
     key: "witcher3-script-merger",
     name: "Witcher 3 Script Merger",
+    kind: "tool",
     modId,
     mod_id: modId,
     modType: SCRIPT_MERGER_MOD_TYPE,
@@ -541,17 +629,23 @@ function createScriptMergerSupport(context, resolveGamePath, modId = SCRIPT_MERG
   const getLocalModFeatures = () => getRequirementItems().map((item) => ({
     modId: Number(item.modId),
     marked: true,
-    mark: { type: "prerequisite", label: "\u524D\u7F6E\u6A21\u7EC4" }
+    mark: { type: "prerequisite", label: "\u5916\u90E8\u5DE5\u5177" }
   }));
   const registerTool = (api) => {
     const stateFile = (gamePath) => import_node_path5.default.join(gamePath, SCRIPT_MERGER_DIRECTORY, ".heybox-merge-state.json");
+    const stateNames = [
+      `${SCRIPT_MERGER_FILENAME}.config`,
+      `${SCRIPT_MERGER_FILENAME.replace(/\.exe$/i, ".dll")}.config`,
+      "MergeInventory.xml",
+      ".heybox-merge-state.json"
+    ];
     const fingerprint = async (input) => (0, import_node_crypto2.createHash)("sha256").update(JSON.stringify({
       mods: input.mods.filter((mod) => mod.enabled && mod.modType !== SCRIPT_MERGER_MOD_TYPE).map((mod) => [mod.modKey, mod.versionId, mod.metaInfo.witcher3ModNames, mod.metaInfo.witcher3ScriptStyle]).sort(),
       order: await readText(await resolveModsSettingsPath()) || ""
     })).digest("hex");
-    const configure = async (gamePath) => {
-      const file = import_node_path5.default.join(gamePath, SCRIPT_MERGER_DIRECTORY, `${SCRIPT_MERGER_FILENAME}.config`);
+    const configureFile = async (file, gamePath, createIfMissing) => {
       const text = await readText(file);
+      if (text === void 0 && !createIfMissing) return;
       const config = text ? await api.api.util.fileParseApi.parseXmlToObject(text) : { configuration: {} };
       config.configuration ||= {};
       config.configuration.appSettings ||= [{}];
@@ -568,16 +662,44 @@ function createScriptMergerSupport(context, resolveGamePath, modId = SCRIPT_MERG
       }
       await atomicWrite(file, await api.api.util.fileParseApi.buildXmlFromObject(config));
     };
+    const configure = async (gamePath) => {
+      const toolRoot = import_node_path5.default.join(gamePath, SCRIPT_MERGER_DIRECTORY);
+      await configureFile(import_node_path5.default.join(toolRoot, `${SCRIPT_MERGER_FILENAME}.config`), gamePath, true);
+      await configureFile(import_node_path5.default.join(toolRoot, `${SCRIPT_MERGER_FILENAME.replace(/\.exe$/i, ".dll")}.config`), gamePath, false);
+    };
     api.registerModTool({
       id: "witcher3-script-merger",
       title: "Script Merger",
+      ...requirementConfigured ? {
+        package: {
+          source: { kind: "heybox", modId: Number(modId) },
+          installDir: SCRIPT_MERGER_DIRECTORY,
+          probeFiles: [SCRIPT_MERGER_FILENAME],
+          rootAnchor: SCRIPT_MERGER_FILENAME,
+          preserveFiles: stateNames,
+          excludeFiles: ["MergeInventory.xml", ".heybox-merge-state.json"]
+        }
+      } : {},
+      afterInstall: async (input) => {
+        await configure(input.gamePath);
+      },
       executable: async (input) => {
         const status = await getStatus(input.gamePath);
-        if (!status.installed) throw new Error("\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 Script Merger \u524D\u7F6E\u6A21\u7EC4\u3002");
+        if (!status.installed) throw new Error("\u8BF7\u5148\u5B89\u88C5 Script Merger \u5916\u90E8\u5DE5\u5177\u3002");
         return { path: status.executablePath, cwd: import_node_path5.default.dirname(status.executablePath) };
       },
       beforeRun: async (input) => {
-        if (!(await getStatus(input.gamePath)).installed) throw new Error("\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 Script Merger \u524D\u7F6E\u6A21\u7EC4\u3002");
+        if (!(await getStatus(input.gamePath)).installed) throw new Error("\u8BF7\u5148\u5B89\u88C5 Script Merger \u5916\u90E8\u5DE5\u5177\u3002");
+        if (isRemastered(input.gamePath) && typeof api.api.util.ui?.request === "function") {
+          const response = await api.api.util.ui.request({
+            type: "generic",
+            title: "\u5DEB\u5E08 3 \u91CD\u5236\u7248\uFF085.0\uFF09\u811A\u672C\u5408\u5E76\u63D0\u793A",
+            content: "\u5DEB\u5E08 3 \u91CD\u5236\u7248\uFF085.0\uFF09\u5DF2\u6539\u7528 UTF-8 \u811A\u672C\u7F16\u7801\uFF0C\u65E7\u7248 Script Merger \u5408\u5E76\u65E7\u7248\u811A\u672C\u53EF\u80FD\u4EA7\u751F\u7F16\u7801\u635F\u574F\uFF1B\u4F7F\u7528\u65B0\u7248\u6CE8\u89E3\uFF08@wrapMethod \u7B49\uFF09\u7684 Mod \u65E0\u9700\u5408\u5E76\u3002\u662F\u5426\u4ECD\u8981\u7EE7\u7EED\u542F\u52A8 Script Merger\uFF1F",
+            confirm: { text: "\u7EE7\u7EED\u542F\u52A8" },
+            cancel: { text: "\u53D6\u6D88" }
+          });
+          if (!response?.confirmed) throw new Error("\u5DF2\u53D6\u6D88\u5728\u5DEB\u5E08 3 \u91CD\u5236\u7248\uFF085.0\uFF09\u4E2D\u542F\u52A8 Script Merger");
+        }
         await api.api.loadOrder.deploy(LOAD_ORDER_PROVIDER_ID);
         await configure(input.gamePath);
       },
@@ -605,18 +727,23 @@ function createScriptMergerSupport(context, resolveGamePath, modId = SCRIPT_MERG
         const changed = lastRun.fingerprint !== await fingerprint(input);
         const needsMerge = Boolean(inventoryError || outputs.some((item) => item.missing) || changed && (outputs.length > 0 || overrideCount > 1));
         const warnings = await gameWarnings(input.gamePath, input.mods.filter((mod) => mod.enabled).flatMap((mod) => Array.isArray(mod.metaInfo.witcher3ModNames) ? mod.metaInfo.witcher3ModNames.map(String) : []));
+        const switchState = await getLocalModSwitchState(input.gamePath);
+        const actions = switchState === "disabled" ? [{ id: "enable-local-mods", label: "\u4E00\u952E\u5F00\u542F\u672C\u5730 Mod \u5F00\u5173", actionName: "enableWitcherLocalMods" }] : [];
         return {
           installed: status.installed,
           needsMerge,
           attention: needsMerge || !status.installed || warnings.length > 0,
           message: [inventoryError || (!status.installed ? "\u5C1A\u672A\u5B89\u88C5 Script Merger" : needsMerge ? "Mod \u6216\u987A\u5E8F\u5DF2\u53D8\u5316\uFF0C\u5EFA\u8BAE\u91CD\u65B0\u68C0\u67E5\u811A\u672C\u5408\u5E76" : "\u53EF\u6253\u5F00\u5DE5\u5177\u68C0\u67E5\u811A\u672C\u51B2\u7A81"), ...warnings].join("\uFF1B"),
           outputs,
-          lastRunAt: lastRun.lastRunAt
+          lastRunAt: lastRun.lastRunAt,
+          ...actions.length ? { actions } : {}
         };
       }
     });
+    if (requirementConfigured) {
+      api.registerRequiredModTools?.(["witcher3-script-merger"]);
+    }
     const savedRoot = (gamePath) => import_node_path5.default.join(gamePath, ".heybox-witcher3", "script-merger");
-    const stateNames = [`${SCRIPT_MERGER_FILENAME}.config`, "MergeInventory.xml", ".heybox-merge-state.json"];
     const saveState = async (input) => {
       const gamePath = String(input.gamePath || "");
       for (const name of stateNames) {
@@ -658,16 +785,31 @@ var import_node_path6 = __toESM(require("node:path"));
 var MATRIX_PATH = "bin/config/r4game/user_config_matrix/pc";
 var nativeXml = ["audio", "display", "gameplay", "gamma", "graphics", "graphicsdx11", "hdr", "hidden", "hud", "input", "localization"];
 var documentSettings = ["input.settings", "user.settings", "dx12user.settings"];
-function isNativeMenuXml(target) {
-  const normalized = target.replace(/\\/g, "/").toLowerCase();
-  return normalized.includes(`${MATRIX_PATH}/`) && nativeXml.includes(import_node_path6.default.posix.basename(normalized, ".xml")) && normalized.endsWith(".xml");
+function isNativeMenuXml(target, gamePath) {
+  let normalized = target.replace(/\\/g, "/");
+  if (import_node_path6.default.win32.isAbsolute(normalized) || import_node_path6.default.posix.isAbsolute(normalized)) {
+    if (!gamePath) return false;
+    const paths = /^[a-z]:[\\/]|^[/\\]{2}/i.test(gamePath) ? import_node_path6.default.win32 : import_node_path6.default.posix;
+    normalized = paths.relative(gamePath, target).replace(/\\/g, "/");
+    if (import_node_path6.default.win32.isAbsolute(normalized) || import_node_path6.default.posix.isAbsolute(normalized)) return false;
+  }
+  normalized = normalized.replace(/^\.\/+/, "").toLowerCase();
+  if (!normalized.startsWith(`${MATRIX_PATH}/`)) return false;
+  const rest = normalized.slice(MATRIX_PATH.length + 1);
+  if (!rest || rest.includes("/") || !rest.endsWith(".xml")) return false;
+  return nativeXml.includes(rest.slice(0, -4));
 }
 async function orderedSources(context) {
   const settings = iniValues(await readText(await resolveModsSettingsPath()) || "");
   const priority = (source) => {
     const names = source.metaInfo.witcher3ModNames;
-    if (!Array.isArray(names)) return Number.MAX_SAFE_INTEGER;
-    return Math.min(...names.map((name) => Number(settings.get(iniKey(String(name), "Priority"))?.value || Number.MAX_SAFE_INTEGER)));
+    if (!Array.isArray(names) || names.length === 0) return Number.MAX_SAFE_INTEGER;
+    const priorities = names.map((name) => {
+      const raw = settings.get(iniKey(String(name), "Priority"))?.value;
+      const value = typeof raw === "string" && /^-?\d+$/.test(raw) ? Number(raw) : Number.MAX_SAFE_INTEGER;
+      return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
+    });
+    return Math.min(...priorities);
   };
   return context.files.map((source, index) => ({ source, index })).sort((a, b) => priority(b.source) - priority(a.source) || a.index - b.index).map((item) => item.source);
 }
@@ -711,34 +853,66 @@ async function mergeMenuXml(context, api) {
   }
   return { data: await parser.buildXmlFromObject(output) };
 }
+function hydrateOverrides(raw, mode) {
+  const map = /* @__PURE__ */ new Map();
+  if (!Array.isArray(raw)) return map;
+  for (const item of raw) {
+    if (!item || typeof item.section !== "string" || typeof item.key !== "string") continue;
+    const id = item.id || iniEntryId(item.section, item.key, item.value ?? "", mode);
+    map.set(id, { ...item, id });
+  }
+  return map;
+}
 async function mergeMenuSettings(context) {
   const original = await readText(context.baseFile);
   if (original === void 0 && context.files.length > 0) {
     throw new Error(`\u7F3A\u5C11 ${import_node_path6.default.basename(context.targetPath)}\uFF0C\u8BF7\u5148\u8FD0\u884C\u4E00\u6B21\u6E38\u620F\u751F\u6210\u8BBE\u7F6E\uFF0C\u518D\u542F\u7528\u83DC\u5355 Mod\u3002`);
   }
+  const mode = import_node_path6.default.basename(context.targetPath).toLowerCase() === "input.settings" ? "input" : "standard";
   const base = original || "";
+  const baseValues = iniValues(base, mode);
   const previous = await readText(context.previousFile);
   const live = await readText(context.liveFile);
-  const overrides = new Map((Array.isArray(context.state?.overrides) ? context.state.overrides : []).map((value) => [iniKey(value.section, value.key), value]));
+  const baseOverrides = hydrateOverrides(context.state?.baseOverrides ?? context.state?.overrides, mode);
+  const modOverrides = hydrateOverrides(context.state?.modOverrides, mode);
   if (previous !== void 0 && live !== void 0) {
-    const oldValues = iniValues(previous), newValues = iniValues(live);
+    const oldValues = iniValues(previous, mode), newValues = iniValues(live, mode);
     for (const id of /* @__PURE__ */ new Set([...oldValues.keys(), ...newValues.keys()])) {
       const before = oldValues.get(id), after = newValues.get(id);
-      if (before?.value !== after?.value) overrides.set(id, after || { ...before, value: null });
+      if (before?.value === after?.value) continue;
+      const next = after || { ...before, value: null };
+      if (baseValues.has(id) || baseOverrides.has(id) || !before) baseOverrides.set(id, next);
+      else modOverrides.set(id, next);
     }
   }
-  const baseData = patchIni(base, overrides.values());
+  const sources = await orderedSources(context);
+  const contributedIds = /* @__PURE__ */ new Set();
+  const parsedSources = await Promise.all(sources.map(async (source) => {
+    const values = iniValues(await readText(source.path) || "", mode);
+    for (const id of values.keys()) contributedIds.add(id);
+    return values;
+  }));
+  const baseData = patchIni(base, baseOverrides.values(), { mode });
   let data = baseData;
-  for (const source of await orderedSources(context)) data = patchIni(data, iniValues(await readText(source.path) || "").values());
-  data = patchIni(data, overrides.values());
+  for (const values of parsedSources) data = patchIni(data, values.values(), { mode });
+  data = patchIni(data, baseOverrides.values(), { mode });
+  const activeModOverrides = [...modOverrides.entries()].filter(([id]) => contributedIds.has(id)).map(([, value]) => value);
+  data = patchIni(data, activeModOverrides, { mode });
   const switches = [...iniValues(live || base).values()].filter((value) => value.section.toLowerCase() === "contentmanager/mods");
-  data = patchIni(data, switches);
-  return { data, baseData, state: { overrides: [...overrides.values()] } };
+  data = patchIni(data, switches, { mode });
+  return {
+    data,
+    baseData,
+    state: {
+      baseOverrides: [...baseOverrides.values()],
+      modOverrides: [...modOverrides.values()]
+    }
+  };
 }
 function registerMenuMergers(context) {
   context.registerFileMerge({
     id: "witcher3-menu-xml",
-    test: (target, gamePath) => isNativeMenuXml(target) && !(isRemastered(gamePath) && import_node_path6.default.basename(target).toLowerCase() === "graphicsdx11.xml"),
+    test: (target, gamePath) => isNativeMenuXml(target, gamePath) && !(isRemastered(gamePath) && import_node_path6.default.basename(target).toLowerCase() === "graphicsdx11.xml"),
     merge: (input) => mergeMenuXml(input, context)
   });
   context.registerFileMerge({
@@ -825,8 +999,12 @@ function hasScriptMerger(list) {
 function isBackupEntry(entry) {
   return entry.segments.some((segment) => segment.toLowerCase().includes("backup"));
 }
+function isSupportedPartFile(entry) {
+  const basename = entry.segments[entry.segments.length - 1].toLowerCase();
+  return basename.endsWith(PART_SUFFIX) && documentSettings.includes(basename.slice(0, -PART_SUFFIX.length));
+}
 function hasPartFile(list) {
-  return list.some((entry) => entry.relative.toLowerCase().endsWith(PART_SUFFIX));
+  return list.some(isSupportedPartFile);
 }
 function stripTo(entry, marker) {
   const index = indexOfSegment(entry, marker);
@@ -916,7 +1094,11 @@ function installMenu(list, fallbackName) {
       continue;
     }
     const contentIndex = indexOfSegment(entry, "content");
-    if (contentIndex >= 0 || entry.relative.toLowerCase().endsWith(PART_SUFFIX)) {
+    if (contentIndex > 0 && /^dlc/i.test(entry.segments[contentIndex - 1])) {
+      instructions.push(copy(entry.source, `${DLC_PATH}/${entry.segments.slice(contentIndex - 1).join("/")}`));
+      continue;
+    }
+    if (contentIndex >= 0 || isSupportedPartFile(entry)) {
       const name = contentIndex > 0 && /^mod/i.test(entry.segments[contentIndex - 1]) ? entry.segments[contentIndex - 1] : modName;
       instructions.push(copy(entry.source, `${MODS_PATH}/${name}/${contentIndex >= 0 ? entry.segments.slice(contentIndex).join("/") : entry.segments.at(-1)}`));
     }
@@ -963,7 +1145,7 @@ function testWith(predicate) {
   };
 }
 var testScriptMerger = testWith(hasScriptMerger);
-var testMixed = testWith((list) => !hasMenuConfig(list) && (hasSegment(list, "mods") && hasSegment(list, "dlc") || hasPrefixedContent(list, "mod") && hasPrefixedContent(list, "dlc")));
+var testMixed = testWith((list) => !hasMenuConfig(list) && !hasPartFile(list) && ((hasSegment(list, "mods") || hasPrefixedContent(list, "mod")) && (hasSegment(list, "dlc") || hasPrefixedContent(list, "dlc"))));
 var testDlc = testWith((list) => (hasSegment(list, "dlc") || hasPrefixedContent(list, "dlc")) && !hasSegment(list, "mods") && !hasPrefixedContent(list, "mod"));
 var testMenu = testWith((list) => hasMenuConfig(list) || hasPartFile(list));
 var testContent = testWith((list) => list.some((entry) => {
@@ -1005,7 +1187,7 @@ function main(context) {
   context.registerGame({
     id: GAME_ID,
     name: GAME_NAME,
-    executable: EXECUTABLES[0],
+    executable: (discoveredPath) => determineExecutable(discoveredPath || selectedGamePath),
     queryPath: async () => {
       selectedGamePath = await findGame(context);
       return selectedGamePath;
@@ -1068,6 +1250,7 @@ function main(context) {
   registerType(context, SCRIPT_MERGER_MOD_TYPE, 120, 15, "Witcher 3 Script Merger", testScriptMerger, (files) => installScriptMerger(entries(files)));
   context.registerExtensionAction(GAME_ID, "getScriptMergerStatus", () => scriptMerger.getStatus());
   context.registerExtensionAction(GAME_ID, "getExtensionRequiredMods", () => scriptMerger.getRequiredMods());
+  context.registerExtensionAction(GAME_ID, "enableWitcherLocalMods", async () => enableLocalModsInSettings(await resolveGamePath() || ""));
   registerWitcherLoadOrder(context, { mergedOutputs: (gamePath) => readMergeInventory(extended, gamePath) });
   scriptMerger.registerTool(extended);
   return true;
