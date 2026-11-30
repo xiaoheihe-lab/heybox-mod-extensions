@@ -191,8 +191,8 @@ module.exports = function verify(adapter, expected) {
     assert.ok(hybridGen)
 
     // Verify registered FileMerge combines base modengine.toml + DLL fragments cleanly
-    assert.equal(registered.merges.length, 1)
-    const merger = registered.merges[0]
+    const merger = registered.merges.find(item => item.id.startsWith('souls-me2-config-'))
+    assert.ok(merger)
     assert.equal(merger.test(path.join(root, 'modengine.toml'), '/steam/game'), true)
     assert.equal(merger.test(path.join(root, 'other.toml'), '/steam/game'), false)
     virtualFiles.set('/tmp/base.toml', adapter.ME2_CONFIG)
@@ -205,6 +205,60 @@ module.exports = function verify(adapter, expected) {
     assert.equal(check.externalDlls[0], dllCopy.destination.replace(/\//g, '\\'))
     assert.equal(check.externalDlls[1], hybridDllCopy.destination.replace(/\//g, '\\'))
   })
+
+  if (!isLauncher) {
+    test('isolates & chains third-party dinput8.dll plugins without overwriting root dinput8.dll', async () => {
+      // Functional third-party dinput8.dll plugin -> dinput8-chain (isolated, zero root conflict)
+      const pluginFiles = ['PvPOverhaul/dinput8.dll', 'PvPOverhaul/PvPOverhaul.ini']
+      assert.equal(adapter.testDinput8Chain(pluginFiles, game.appid).supported, true)
+      assert.equal(adapter.testRoot(pluginFiles, game.appid).supported, false)
+      assert.equal(adapter.testDll(pluginFiles, game.appid).supported, false)
+
+      // Competing ModEngine bundle MUST stay game-root so VFS flags conflict instead of running dual cores
+      const competing = ['OtherME/dinput8.dll', 'OtherME/modengine.ini']
+      assert.equal(adapter.testRoot(competing, game.appid).supported, true)
+      assert.equal(adapter.testDinput8Chain(competing, game.appid).supported, false)
+
+      // Non-dinput8 proxy (e.g. ReShade dxgi.dll) stays game-root (no conflict with dinput8.dll)
+      assert.equal(adapter.testRoot(['ReShade/dxgi.dll', 'ReShade/ReShade.ini'], game.appid).supported, true)
+
+      const chainInstall = registered.installers.find(item => item[0].endsWith('-dinput8-chain'))[3]
+      missing = new Set(['dinput8.dll'])
+      await assert.rejects(() => chainInstall(pluginFiles, '', { mod: { name: 'PvP Overhaul', modKey: '30_1' } }),
+        error => error.result?.code === 'EXTENSION_REQUIRED_MODS_MISSING')
+      missing = new Set()
+
+      const chainRes = await chainInstall(pluginFiles, '', { mod: { name: 'PvP Overhaul', modKey: '30_1' } })
+      const copiedDll = chainRes.instructions.find(item => item.type === 'copy' && item.destination.endsWith('/dinput8.dll'))
+      assert.ok(copiedDll && copiedDll.destination.startsWith('heybox-dll-mods/PvP-Overhaul-'))
+      assert.equal(chainRes.instructions.some(item => item.destination === 'dinput8.dll'), false)
+      const chainGen = chainRes.instructions.find(item => item.type === 'generatefile' && item.destination === '.heybox-souls-loader/dinput8-chain.txt')
+      assert.ok(chainGen)
+      assert.equal(chainGen.conflictPolicy, 'overwrite')
+      assert.deepEqual(adapter.parseDinput8ChainFragment(chainGen.data), [copiedDll.destination.replace(/\//g, '\\')])
+
+      // Hybrid resource + third-party dinput8.dll overhaul
+      const overhaulFiles = ['Overhaul/' + resource, 'Overhaul/dinput8.dll', 'Overhaul/overhaul.ini']
+      assert.equal(adapter.testHybrid(overhaulFiles, game.appid).supported, true)
+      assert.equal(adapter.testRoot(overhaulFiles, game.appid).supported, false)
+      const hybridInstall = registered.installers.find(item => item[0].endsWith('-hybrid'))[3]
+      const overhaulRes = await hybridInstall(overhaulFiles, '', { mod: { name: 'Overhaul', modKey: '31_1' } })
+      assert.ok(overhaulRes.instructions.some(item => item.type === 'copy' && item.destination === 'heybox-mods/' + resource))
+      const overhaulChainGen = overhaulRes.instructions.find(item => item.type === 'generatefile' && item.destination === '.heybox-souls-loader/dinput8-chain.txt')
+      assert.ok(overhaulChainGen)
+
+      // Verify FileMerge for .heybox-souls-loader/dinput8-chain.txt
+      const chainMerger = registered.merges.find(item => item.id.startsWith('souls-dinput8-chain-'))
+      assert.ok(chainMerger)
+      assert.equal(chainMerger.test(path.join(root, '.heybox-souls-loader/dinput8-chain.txt'), '/steam/game'), true)
+      virtualFiles.set('/tmp/chain1.json', chainGen.data)
+      virtualFiles.set('/tmp/chain2.json', overhaulChainGen.data)
+      const mergedChain = await chainMerger.merge({ files: [{ path: '/tmp/chain1.json' }, { path: '/tmp/chain2.json' }] })
+      const lines = mergedChain.data.split('\n').filter(line => line && !line.startsWith('#'))
+      assert.equal(lines.length, 2)
+      assert.equal(lines[0], copiedDll.destination.replace(/\//g, '\\'))
+    })
+  }
 
   if (game.launchMode === 'launcher') {
     test('registers EAC-safe ModEngine 2 offline launch tool and warns on stray dinput8.dll', async () => {

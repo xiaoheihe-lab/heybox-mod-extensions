@@ -1,10 +1,14 @@
 import type { IExtensionContext, InstallerInstall, InstallerTest } from 'heybox-mod-api'
 import {
+  DINPUT8_CHAIN_RELPATH,
   ME2_CONFIG,
   SOTFS_CONFIG,
+  parseDinput8ChainFragment,
   parseExternalDllFragment,
   parseManagedMe2Config,
+  renderDinput8Chain,
   renderMe2Config,
+  serializeDinput8ChainFragment,
   serializeExternalDllFragment,
 } from './loader-config'
 
@@ -30,7 +34,9 @@ export const LOADER_MARKER = 'heybox-souls-loader.json'
 export const SEAMLESS_COOP_LAUNCHER = 'ersc_launcher.exe'
 export const ME2_LAUNCHER_RELPATH = '.heybox-souls-loader/modengine2_launcher.exe'
 
-const ROOT_PROXY_MARKERS = new Set(['dinput8.dll', 'dxgi.dll', 'd3d11.dll', 'd3d9.dll', 'winmm.dll', 'version.dll'])
+const NON_DINPUT8_PROXY_MARKERS = new Set(['dxgi.dll', 'd3d11.dll', 'd3d9.dll', 'winmm.dll', 'version.dll'])
+const ROOT_PROXY_MARKERS = new Set(['dinput8.dll', ...NON_DINPUT8_PROXY_MARKERS])
+const COMPETING_LOADER_MARKERS = new Set(['modengine.ini', 'modengine.toml', 'modengine2.dll', 'modengine2_launcher.exe'])
 const LOADER_RUNTIME_DLLS = new Set(['modengine2.dll', 'lua.dll'])
 const DEFAULT_NATIVE_DLLS = new Set([
   'amd_ags_x64.dll',
@@ -90,7 +96,26 @@ function seamlessCoopAnchor(files: ArchiveFile[], game: SoulsGame): string | und
   return roots[0]
 }
 
-function rootAnchor(files: ArchiveFile[]): string | undefined {
+function isCompetingLoaderArchive(files: ArchiveFile[]): boolean {
+  return files.some(file => COMPETING_LOADER_MARKERS.has(fileBasename(file.path).toLowerCase()))
+}
+
+function hasLoaderMarker(files: ArchiveFile[]): boolean {
+  return files.some(file => fileBasename(file.path).toLowerCase() === LOADER_MARKER)
+}
+
+function chainableDinput8Anchor(files: ArchiveFile[], game: SoulsGame): { prefix: string; dllFile: ArchiveFile } | undefined {
+  if ((game.launchMode || 'dinput8') !== 'dinput8') return undefined
+  if (hasLoaderMarker(files) || isCompetingLoaderArchive(files)) return undefined
+  if (files.some(file => NON_DINPUT8_PROXY_MARKERS.has(fileBasename(file.path).toLowerCase()))) return undefined
+  const dinputFiles = files.filter(file => fileBasename(file.path).toLowerCase() === 'dinput8.dll')
+  if (!dinputFiles.length) return undefined
+  const roots = [...new Set(dinputFiles.map(file => parentPrefix(file.path)))]
+  if (roots.length > 1) throw new Error('Multiple dinput8.dll packages: select one package before installing')
+  return { prefix: roots[0], dllFile: dinputFiles[0] }
+}
+
+function rootAnchor(files: ArchiveFile[], game?: SoulsGame): string | undefined {
   const loaderProfiles = files.filter(file => fileBasename(file.path).toLowerCase() === LOADER_MARKER)
   if (loaderProfiles.length) {
     const roots = [...new Set(loaderProfiles.map(file => parentPrefix(file.path)))]
@@ -100,6 +125,9 @@ function rootAnchor(files: ArchiveFile[]): string | undefined {
   const markers = files.filter(file => ROOT_PROXY_MARKERS.has(fileBasename(file.path).toLowerCase()))
   const roots = [...new Set(markers.map(file => parentPrefix(file.path)))]
   if (roots.length > 1) throw new Error('Multiple game-root packages: select one package before installing')
+  if (!roots.length) return undefined
+  // Functional third-party dinput8.dll plugins on dinput8-mode games are isolated & chained instead of overwriting root dinput8.dll.
+  if (game && chainableDinput8Anchor(files, game) !== undefined) return undefined
   return roots[0]
 }
 
@@ -164,9 +192,9 @@ function sanitizeModSlug(input: string, fallback: string): string {
   return cleaned || fallback
 }
 
-function deriveDllModSlug(entryDlls: ArchiveFile[], options?: unknown): string {
+function deriveDllModSlug(fallbackName: string, options?: unknown): string {
   const mod = (options as { mod?: { name?: string; modKey?: string } } | undefined)?.mod
-  const fallback = sanitizeModSlug(fileBasename(entryDlls[0]?.path || 'dllmod').replace(/\.dll$/i, ''), 'dllmod')
+  const fallback = sanitizeModSlug(fallbackName, 'dllmod')
   if (!mod?.modKey) return fallback
   const crypto = require('crypto')
   const suffix = crypto.createHash('sha256').update(String(mod.modKey)).digest('hex').slice(0, 8)
@@ -201,19 +229,22 @@ function isResourceFile(file: ArchiveFile, prefix: string, game: SoulsGame): boo
 export function createInstallers(game: SoulsGame) {
   const seamlessType = `${game.appid}-seamless-coop`
   const rootType = `${game.appid}-game-root`
+  const dinput8ChainType = `${game.appid}-dinput8-chain`
   const hybridType = `${game.appid}-hybrid`
   const dllType = `${game.appid}-dll`
   const resourceType = `${game.appid}-resource`
 
-  function classify(input: string[], gameId: number | string): 'seamless' | 'root' | 'hybrid' | 'dll' | 'resource' | 'none' {
+  function classify(input: string[], gameId: number | string): 'seamless' | 'root' | 'dinput8-chain' | 'hybrid' | 'dll' | 'resource' | 'none' {
     if (Number(gameId) !== game.appid) return 'none'
     try {
       const files = archiveFiles(input)
       if (seamlessCoopAnchor(files, game) !== undefined) return 'seamless'
-      if (rootAnchor(files) !== undefined) return 'root'
+      if (rootAnchor(files, game) !== undefined) return 'root'
+      const chain = chainableDinput8Anchor(files, game)
       const res = resourceAnchor(files, game)
       const dll = userDllAnchor(files, game)
-      if (res !== undefined && dll !== undefined) return 'hybrid'
+      if (res !== undefined && (chain !== undefined || dll !== undefined)) return 'hybrid'
+      if (chain !== undefined) return 'dinput8-chain'
       if (dll !== undefined) {
         const hasExe = files.some(file => fileBasename(file.path).toLowerCase().endsWith('.exe'))
         return hasExe ? 'none' : 'dll'
@@ -227,6 +258,7 @@ export function createInstallers(game: SoulsGame) {
 
   const testSeamless: InstallerTest = (files, gameId) => ({ supported: classify(files, gameId) === 'seamless' })
   const testRoot: InstallerTest = (files, gameId) => ({ supported: classify(files, gameId) === 'root' })
+  const testDinput8Chain: InstallerTest = (files, gameId) => ({ supported: classify(files, gameId) === 'dinput8-chain' })
   const testHybrid: InstallerTest = (files, gameId) => ({ supported: classify(files, gameId) === 'hybrid' })
   const testDll: InstallerTest = (files, gameId) => ({ supported: classify(files, gameId) === 'dll' })
   const testResources: InstallerTest = (files, gameId) => ({ supported: classify(files, gameId) === 'resource' })
@@ -255,10 +287,11 @@ export function createInstallers(game: SoulsGame) {
 
   const installRoot: InstallerInstall = input => {
     const files = archiveFiles(input)
-    const prefix = rootAnchor(files)
+    const prefix = rootAnchor(files, game)
     if (prefix === undefined) throw new Error('No game-root loader or proxy found')
     const instructions = copyTree(files, prefix, '', target => {
-      if (target.toLowerCase() === 'modengine.toml') {
+      const lower = target.toLowerCase()
+      if (lower === 'modengine.toml' || lower === DINPUT8_CHAIN_RELPATH) {
         return { conflictPolicy: 'overwrite', verification: 'exists' }
       }
       return undefined
@@ -266,12 +299,36 @@ export function createInstallers(game: SoulsGame) {
     return { instructions, modType: rootType }
   }
 
+  const installDinput8Chain: InstallerInstall = (input, _staging, options) => {
+    const files = archiveFiles(input)
+    const chain = chainableDinput8Anchor(files, game)
+    if (!chain) throw new Error('No chainable third-party dinput8.dll plugin found')
+    const folderHint = chain.prefix.replace(/\/$/, '').split('/').at(-1) || 'dinput8-plugin'
+    const slug = deriveDllModSlug(folderHint, options)
+    const baseDir = `${DLL_MODS_DIRECTORY}/${slug}/`
+    const instructions: Instruction[] = copyTree(files, chain.prefix, baseDir, target => {
+      if (/\.(?:ini|toml|json|cfg|txt|log)$/i.test(target)) return { verification: 'exists' }
+      return undefined
+    })
+    const chainedDllRel = baseDir + chain.dllFile.path.slice(chain.prefix.length)
+    instructions.push({
+      type: 'generatefile',
+      source: '__heybox_dinput8_chain__',
+      destination: DINPUT8_CHAIN_RELPATH,
+      data: serializeDinput8ChainFragment([chainedDllRel]),
+      conflictPolicy: 'overwrite',
+      verification: 'exists',
+    })
+    return { instructions, modType: dinput8ChainType }
+  }
+
   const installDll: InstallerInstall = (input, _staging, options) => {
     const files = archiveFiles(input)
-    if (rootAnchor(files) !== undefined) throw new Error('Install loader bundles with the game-root installer')
+    if (rootAnchor(files, game) !== undefined) throw new Error('Install loader bundles with the game-root installer')
     const dllInfo = userDllAnchor(files, game)
     if (!dllInfo) throw new Error('No supported DLL mod layout found')
-    const slug = deriveDllModSlug(dllInfo.entryDlls, options)
+    const stem = fileBasename(dllInfo.entryDlls[0]?.path || 'dllmod').replace(/\.dll$/i, '')
+    const slug = deriveDllModSlug(stem, options)
     const baseDir = `${DLL_MODS_DIRECTORY}/${slug}/`
     const instructions: Instruction[] = copyTree(files, dllInfo.prefix, baseDir, target => {
       if (/\.(?:ini|toml|json|cfg)$/i.test(target)) return { verification: 'exists' }
@@ -291,37 +348,59 @@ export function createInstallers(game: SoulsGame) {
 
   const installHybrid: InstallerInstall = (input, _staging, options) => {
     const files = archiveFiles(input)
-    if (rootAnchor(files) !== undefined) throw new Error('Install loader bundles with the game-root installer')
+    if (rootAnchor(files, game) !== undefined) throw new Error('Install loader bundles with the game-root installer')
     const resPrefix = resourceAnchor(files, game)
+    const chain = chainableDinput8Anchor(files, game)
     const dllInfo = userDllAnchor(files, game)
-    if (resPrefix === undefined || !dllInfo) throw new Error('No supported hybrid Souls resource + DLL layout found')
-    const slug = deriveDllModSlug(dllInfo.entryDlls, options)
+    if (resPrefix === undefined || (!chain && !dllInfo)) {
+      throw new Error('No supported hybrid Souls resource + DLL layout found')
+    }
+    const fallbackStem = chain
+      ? (chain.prefix.replace(/\/$/, '').split('/').at(-1) || 'dinput8-hybrid')
+      : fileBasename(dllInfo!.entryDlls[0]?.path || 'dllmod').replace(/\.dll$/i, '')
+    const slug = deriveDllModSlug(fallbackStem, options)
     const dllBaseDir = `${DLL_MODS_DIRECTORY}/${slug}/`
     const resourceFiles = files.filter(file => isResourceFile(file, resPrefix, game))
     const resourceSourceSet = new Set(resourceFiles.map(file => file.source))
-    const dllFiles = files.filter(file => !resourceSourceSet.has(file.source) && file.path.startsWith(dllInfo.prefix))
+    const nonResourcePrefix = chain && dllInfo
+      ? commonDirectoryPrefix([chain.prefix, dllInfo.prefix])
+      : (chain ? chain.prefix : dllInfo!.prefix)
+    const dllFiles = files.filter(file => !resourceSourceSet.has(file.source) && file.path.startsWith(nonResourcePrefix))
     const instructions: Instruction[] = [
       ...copyTree(resourceFiles, resPrefix, `${OVERRIDE_DIRECTORY}/`),
-      ...copyTree(dllFiles, dllInfo.prefix, dllBaseDir, target => {
-        if (/\.(?:ini|toml|json|cfg)$/i.test(target)) return { verification: 'exists' }
+      ...copyTree(dllFiles, nonResourcePrefix, dllBaseDir, target => {
+        if (/\.(?:ini|toml|json|cfg|txt|log)$/i.test(target)) return { verification: 'exists' }
         return undefined
       }),
     ]
-    const externalDllPaths = dllInfo.entryDlls.map(dll => dllBaseDir + dll.path.slice(dllInfo.prefix.length))
-    instructions.push({
-      type: 'generatefile',
-      source: '__heybox_me2_external_dlls__',
-      destination: 'modengine.toml',
-      data: serializeExternalDllFragment(externalDllPaths),
-      conflictPolicy: 'overwrite',
-      verification: 'exists',
-    })
+    if (chain) {
+      const chainedDllRel = dllBaseDir + chain.dllFile.path.slice(nonResourcePrefix.length)
+      instructions.push({
+        type: 'generatefile',
+        source: '__heybox_dinput8_chain__',
+        destination: DINPUT8_CHAIN_RELPATH,
+        data: serializeDinput8ChainFragment([chainedDllRel]),
+        conflictPolicy: 'overwrite',
+        verification: 'exists',
+      })
+    }
+    if (dllInfo) {
+      const externalDllPaths = dllInfo.entryDlls.map(dll => dllBaseDir + dll.path.slice(nonResourcePrefix.length))
+      instructions.push({
+        type: 'generatefile',
+        source: '__heybox_me2_external_dlls__',
+        destination: 'modengine.toml',
+        data: serializeExternalDllFragment(externalDllPaths),
+        conflictPolicy: 'overwrite',
+        verification: 'exists',
+      })
+    }
     return { instructions, modType: hybridType }
   }
 
   const installResources: InstallerInstall = input => {
     const files = archiveFiles(input)
-    if (rootAnchor(files) !== undefined) throw new Error('Install loader bundles with the game-root installer')
+    if (rootAnchor(files, game) !== undefined) throw new Error('Install loader bundles with the game-root installer')
     const prefix = resourceAnchor(files, game)
     if (prefix === undefined) throw new Error('No supported Souls resource layout found')
     return { instructions: copyTree(files, prefix, ''), modType: resourceType }
@@ -330,16 +409,19 @@ export function createInstallers(game: SoulsGame) {
   return {
     seamlessType,
     rootType,
+    dinput8ChainType,
     hybridType,
     dllType,
     resourceType,
     testSeamless,
     testRoot,
+    testDinput8Chain,
     testHybrid,
     testDll,
     testResources,
     installSeamless,
     installRoot,
+    installDinput8Chain,
     installHybrid,
     installDll,
     installResources,
@@ -432,10 +514,16 @@ function normalizePathForCompare(value: string): string {
   return String(value || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\.\//, '').toLowerCase()
 }
 
-function isTargetMe2Config(targetPath: string, gamePath: string, game: SoulsGame, join: (...parts: string[]) => string): boolean {
+function isTargetRelativeFile(
+  targetPath: string,
+  gamePath: string,
+  game: SoulsGame,
+  relFile: string,
+  join: (...parts: string[]) => string,
+): boolean {
   const normalizedTarget = normalizePathForCompare(targetPath)
-  const expectedRel = normalizePathForCompare(game.directory ? `${game.directory}/modengine.toml` : 'modengine.toml')
-  const expectedAbs = normalizePathForCompare(join(gamePath, game.directory, 'modengine.toml'))
+  const expectedRel = normalizePathForCompare(game.directory ? `${game.directory}/${relFile}` : relFile)
+  const expectedAbs = normalizePathForCompare(join(gamePath, game.directory, relFile))
   return normalizedTarget === expectedAbs || normalizedTarget === expectedRel
 }
 
@@ -443,6 +531,7 @@ export function registerSoulsGame(context: IExtensionContext, game: SoulsGame): 
   const installers = createInstallers(game)
   const target = `{gamePath}${game.directory ? `/${game.directory}` : ''}`
   const join = context.api.util.path.join
+  const isLauncherMode = game.launchMode === 'launcher'
 
   context.registerGame({
     id: game.appid,
@@ -485,11 +574,14 @@ export function registerSoulsGame(context: IExtensionContext, game: SoulsGame): 
     register(installers.seamlessType, 40, 10, target, installers.testSeamless, installers.installSeamless, `${game.name} Seamless Co-op`)
   }
   register(installers.rootType, 30, 15, target, installers.testRoot, installers.installRoot, `${game.name} Loader / Root`)
+  if (!isLauncherMode) {
+    register(installers.dinput8ChainType, 28, 17, target, installers.testDinput8Chain, guardWithPrerequisite(installers.installDinput8Chain), `${game.name} Chained dinput8 Plugin`)
+  }
   register(installers.hybridType, 25, 18, target, installers.testHybrid, guardWithPrerequisite(installers.installHybrid), `${game.name} Resources & DLL`)
   register(installers.dllType, 22, 19, target, installers.testDll, guardWithPrerequisite(installers.installDll), `${game.name} External DLL`)
   register(installers.resourceType, 20, 20, `${target}/${OVERRIDE_DIRECTORY}`, installers.testResources, guardWithPrerequisite(installers.installResources), `${game.name} Resources`)
 
-  // Merge base modengine.toml + external DLL fragments inside VFS transactions.
+  // Merge base modengine.toml + external DLL fragments, and dinput8-chain.txt fragments inside VFS transactions.
   const registerFileMerge = (context as unknown as {
     registerFileMerge?: (registration: {
       id: string
@@ -500,7 +592,7 @@ export function registerSoulsGame(context: IExtensionContext, game: SoulsGame): 
   if (game.loader === 'me2' && typeof registerFileMerge === 'function') {
     registerFileMerge({
       id: `souls-me2-config-${game.appid}`,
-      test: (targetPath, gamePath) => isTargetMe2Config(targetPath, gamePath, game, join),
+      test: (targetPath, gamePath) => isTargetRelativeFile(targetPath, gamePath, game, 'modengine.toml', join),
       merge: async mergeContext => {
         const externalDlls: string[] = []
         for (const item of mergeContext.files) {
@@ -511,6 +603,21 @@ export function registerSoulsGame(context: IExtensionContext, game: SoulsGame): 
         return { data: renderMe2Config(externalDlls) }
       },
     })
+    if (!isLauncherMode) {
+      registerFileMerge({
+        id: `souls-dinput8-chain-${game.appid}`,
+        test: (targetPath, gamePath) => isTargetRelativeFile(targetPath, gamePath, game, DINPUT8_CHAIN_RELPATH, join),
+        merge: async mergeContext => {
+          const chainedDlls: string[] = []
+          for (const item of mergeContext.files) {
+            const text = String(await context.api.util.fs.readFile(item.path, 'utf8'))
+            const fragment = parseDinput8ChainFragment(text)
+            if (fragment) chainedDlls.push(...fragment)
+          }
+          return { data: renderDinput8Chain(chainedDlls) }
+        },
+      })
+    }
   }
 
   // Register EAC-safe offline ModEngine 2 launcher & Seamless Co-op launcher tools when supported.
@@ -522,7 +629,7 @@ export function registerSoulsGame(context: IExtensionContext, game: SoulsGame): 
       executable: (input: { gamePath: string }) => Promise<{ path: string; cwd?: string; args?: string[] }>
     }) => void
   }).registerModTool
-  if (typeof registerModTool === 'function' && game.launchMode === 'launcher') {
+  if (typeof registerModTool === 'function' && isLauncherMode) {
     registerModTool({
       id: `me2-offline-launch-${game.appid}`,
       title: 'ModEngine 2 离线启动',

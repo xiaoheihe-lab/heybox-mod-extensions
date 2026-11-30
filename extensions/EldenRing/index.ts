@@ -45,6 +45,9 @@ export {
   parseManagedMe2Config,
   serializeExternalDllFragment,
   parseExternalDllFragment,
+  renderDinput8Chain,
+  serializeDinput8ChainFragment,
+  parseDinput8ChainFragment,
 } from './src/loader-config'
 
 export const getExtensionRequiredMods = (context: IExtensionContext, gamePath?: string) => getRequiredMods(context, game, gamePath)
