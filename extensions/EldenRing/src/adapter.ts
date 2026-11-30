@@ -834,7 +834,7 @@ export function registerSoulsGame(context: IExtensionContext, game: SoulsGame): 
         }
         const dllSummary = status.externalDlls.length ? `已挂载 ${status.externalDlls.length} 个外部 DLL` : '仅启用结构化资源覆盖'
         const parts = status.installed
-          ? [`离线模式启动（不修改 Steam EAC，${dllSummary}）`]
+          ? [`离线模式启动（${dllSummary}）`]
           : [`请先安装并启用 ${game.name} 资源加载前置`]
         if (hasUnexpectedDinput8) {
           parts.push('警告：游戏目录存在 dinput8.dll，通过 Steam 正常联网启动时可能触发 EAC 拦截')

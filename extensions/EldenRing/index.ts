@@ -9,6 +9,7 @@ export const game: SoulsGame = {
   nexusDomain: 'eldenring',
   loader: 'me2',
   launchMode: 'launcher',
+  requiredModId: 136749,
   seamlessCoop: true,
   resourceDirectories: [
     'action', 'asset', 'chr', 'cutscene', 'event', 'expression', 'facegen', 'font',

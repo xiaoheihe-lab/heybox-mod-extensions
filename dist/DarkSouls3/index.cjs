@@ -836,7 +836,7 @@ function registerSoulsGame(context, game2) {
           }
         }
         const dllSummary = status.externalDlls.length ? `\u5DF2\u6302\u8F7D ${status.externalDlls.length} \u4E2A\u5916\u90E8 DLL` : "\u4EC5\u542F\u7528\u7ED3\u6784\u5316\u8D44\u6E90\u8986\u76D6";
-        const parts = status.installed ? [`\u79BB\u7EBF\u6A21\u5F0F\u542F\u52A8\uFF08\u4E0D\u4FEE\u6539 Steam EAC\uFF0C${dllSummary}\uFF09`] : [`\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 ${game2.name} \u8D44\u6E90\u52A0\u8F7D\u524D\u7F6E`];
+        const parts = status.installed ? [`\u79BB\u7EBF\u6A21\u5F0F\u542F\u52A8\uFF08${dllSummary}\uFF09`] : [`\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 ${game2.name} \u8D44\u6E90\u52A0\u8F7D\u524D\u7F6E`];
         if (hasUnexpectedDinput8) {
           parts.push("\u8B66\u544A\uFF1A\u6E38\u620F\u76EE\u5F55\u5B58\u5728 dinput8.dll\uFF0C\u901A\u8FC7 Steam \u6B63\u5E38\u8054\u7F51\u542F\u52A8\u65F6\u53EF\u80FD\u89E6\u53D1 EAC \u62E6\u622A");
         }

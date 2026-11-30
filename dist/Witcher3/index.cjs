@@ -27,7 +27,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// index.ts
+// extensions/Witcher3/index.ts
 var index_exports = {};
 __export(index_exports, {
   CONTENT_MOD_TYPE: () => CONTENT_MOD_TYPE,
@@ -50,12 +50,12 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 
-// src/loadOrder.ts
+// extensions/Witcher3/src/loadOrder.ts
 var import_node_fs = __toESM(require("node:fs"));
 var import_node_os = __toESM(require("node:os"));
 var import_node_path2 = __toESM(require("node:path"));
 
-// src/ini.ts
+// extensions/Witcher3/src/ini.ts
 var iniKey = (section, key) => `${section.toLowerCase()}\0${key.toLowerCase()}`;
 function inputBindingSignature(value) {
   const action = /\bAction\s*=\s*([^,)\s]+)/i.exec(value)?.[1]?.toLowerCase();
@@ -148,7 +148,7 @@ function patchIni(text, changes, options = {}) {
 ` : "";
 }
 
-// src/files.ts
+// extensions/Witcher3/src/files.ts
 var import_promises = __toESM(require("node:fs/promises"));
 var import_node_path = __toESM(require("node:path"));
 var import_node_crypto = require("node:crypto");
@@ -175,7 +175,7 @@ async function atomicWrite(file, text) {
   }
 }
 
-// src/constants.ts
+// extensions/Witcher3/src/constants.ts
 var GAME_ID = 292030;
 var STORE_IDS = [292030, 499450];
 var GAME_NAME = "The Witcher 3: Wild Hunt";
@@ -194,7 +194,7 @@ var SCRIPT_MERGER_FILENAME = "WitcherScriptMerger.exe";
 var SCRIPT_MERGER_DIRECTORY = "WitcherScriptMerger";
 var SCRIPT_MERGER_REQUIREMENT_MOD_ID = "135732";
 
-// src/loadOrder.ts
+// extensions/Witcher3/src/loadOrder.ts
 var LOAD_ORDER_PROVIDER_ID = "witcher3-mods";
 var MOD_NAMES_ATTRIBUTE = "witcher3ModNames";
 var MODS_SETTINGS_FILENAME = "mods.settings";
@@ -481,11 +481,11 @@ function registerWitcherLoadOrder(context, options) {
   });
 }
 
-// src/scriptMerger.ts
+// extensions/Witcher3/src/scriptMerger.ts
 var import_node_path5 = __toESM(require("node:path"));
 var import_node_crypto2 = require("node:crypto");
 
-// src/mergeInventory.ts
+// extensions/Witcher3/src/mergeInventory.ts
 var import_promises2 = __toESM(require("node:fs/promises"));
 var import_node_path3 = __toESM(require("node:path"));
 var textOf = (value) => String(typeof value === "object" ? value?._ || "" : value || "").trim();
@@ -515,7 +515,7 @@ async function readMergeInventory(context, gamePath) {
   return [...outputs.values()];
 }
 
-// src/edition.ts
+// extensions/Witcher3/src/edition.ts
 var import_node_fs2 = __toESM(require("node:fs"));
 var import_node_path4 = __toESM(require("node:path"));
 function isRemastered(gamePath) {
@@ -567,7 +567,7 @@ async function gameWarnings(gamePath, modNames) {
   return warnings;
 }
 
-// src/scriptMerger.ts
+// extensions/Witcher3/src/scriptMerger.ts
 var REQUIRED_MODS_CODE = "EXTENSION_REQUIRED_MODS_MISSING";
 function needsScriptMerger(instructions) {
   return instructions.some((instruction) => {
@@ -771,7 +771,7 @@ function createScriptMergerSupport(context, resolveGamePath, modId = SCRIPT_MERG
   return { getStatus, getRequiredMods, guardInstaller, getLocalModFeatures, registerTool };
 }
 
-// src/runtime.ts
+// extensions/Witcher3/src/runtime.ts
 function runtime(context) {
   const result = context;
   if (typeof result.registerFileMerge !== "function" || typeof result.registerModTool !== "function") {
@@ -780,7 +780,7 @@ function runtime(context) {
   return result;
 }
 
-// src/menuMerge.ts
+// extensions/Witcher3/src/menuMerge.ts
 var import_node_path6 = __toESM(require("node:path"));
 var MATRIX_PATH = "bin/config/r4game/user_config_matrix/pc";
 var nativeXml = ["audio", "display", "gameplay", "gamma", "graphics", "graphicsdx11", "hdr", "hidden", "hud", "input", "localization"];
@@ -925,7 +925,7 @@ function registerMenuMergers(context) {
   });
 }
 
-// src/scriptStyle.ts
+// extensions/Witcher3/src/scriptStyle.ts
 var import_node_path7 = __toESM(require("node:path"));
 async function scriptStyle(files, staging, options) {
   const scripts = files.filter((file) => /\.ws$/i.test(file));
@@ -943,7 +943,7 @@ async function scriptStyle(files, staging, options) {
   return "annotation";
 }
 
-// index.ts
+// extensions/Witcher3/index.ts
 var import_node_path8 = __toESM(require("node:path"));
 var import_node_crypto3 = require("node:crypto");
 var SCRIPT_MERGER_INSTALLER_ID = SCRIPT_MERGER_MOD_TYPE;
