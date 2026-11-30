@@ -27,14 +27,14 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// index.ts
+// extensions/Cyberpunk2077/index.ts
 var index_exports = {};
 __export(index_exports, {
   default: () => src_default
 });
 module.exports = __toCommonJS(index_exports);
 
-// src/constants.ts
+// extensions/Cyberpunk2077/src/constants.ts
 var GAME_ID = 1091500;
 var GAME_NAME = "Cyberpunk 2077";
 var EXECUTABLE = "bin/x64/Cyberpunk2077.exe";
@@ -165,12 +165,12 @@ var RED4EXT_RESERVED_DLLS = /* @__PURE__ */ new Set([
   "wpfgfx_cor3.dll"
 ]);
 
-// src/loadOrder/deployer.ts
+// extensions/Cyberpunk2077/src/loadOrder/deployer.ts
 var import_fs = __toESM(require("fs"));
 var import_path2 = __toESM(require("path"));
 var import_child_process = require("child_process");
 
-// src/loadOrder/provider.ts
+// extensions/Cyberpunk2077/src/loadOrder/provider.ts
 var import_path = __toESM(require("path"));
 var REDMOD_LOAD_ORDER_PROVIDER_ID = "redmod";
 function isRedmodLoadOrderModRelevant(mod) {
@@ -241,7 +241,7 @@ function validateRedmodLoadOrder(_previous, current) {
   }
 }
 
-// src/loadOrder/deployer.ts
+// extensions/Cyberpunk2077/src/loadOrder/deployer.ts
 var H2077_DIR = "H2077";
 var LOAD_ORDER_DIR = import_path2.default.join(H2077_DIR, "Load Order");
 var MODLIST_PATH = import_path2.default.join(H2077_DIR, "modlist.txt");
@@ -383,11 +383,11 @@ async function prepareRedmodDirectories(gamePath) {
   ]);
 }
 
-// src/redmod/attributes.ts
+// extensions/Cyberpunk2077/src/redmod/attributes.ts
 var import_fs2 = __toESM(require("fs"));
 var import_path3 = __toESM(require("path"));
 
-// src/package.ts
+// extensions/Cyberpunk2077/src/package.ts
 function normalizeRelativePath2(value) {
   const normalized = String(value ?? "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "").replace(/\/{2,}/g, "/").replace(/\/$/, "");
   if (!normalized) return "";
@@ -454,7 +454,7 @@ function hasAllPaths(files, expected) {
   return expected.every((path6) => hasPath(files, path6));
 }
 
-// src/redmod/metadata.ts
+// extensions/Cyberpunk2077/src/redmod/metadata.ts
 var SCRIPT_DIRS = /* @__PURE__ */ new Set(["core", "cyberpunk", "exec", "samples", "tests"]);
 var TWEAK_DIRS = ["base/gameplay/static_data", "ep1/gameplay/static_data"];
 function hasRedmodInfo(files, canonicalOnly = false) {
@@ -567,7 +567,7 @@ function emptySoundDirectories(roots) {
   return roots.filter((root) => root.info.customSounds?.length && root.info.customSounds.every((sound) => sound.type === "mod_skip")).map((root) => `${root.destinationRoot}/customSounds`);
 }
 
-// src/redmod/attributes.ts
+// extensions/Cyberpunk2077/src/redmod/attributes.ts
 async function listFiles(root, current = "") {
   const directory = import_path3.default.join(root, current);
   const entries = await import_fs2.default.promises.readdir(directory, { withFileTypes: true });
@@ -602,7 +602,7 @@ async function extractRedmodAttributes(modInfo, stagingPath) {
   }
 }
 
-// src/redmod/fomodAttributes.ts
+// extensions/Cyberpunk2077/src/redmod/fomodAttributes.ts
 function invalidFomodRedmod(message, cause) {
   const error = new Error(message);
   error.code = "FOMOD_INVALID_CONFIG";
@@ -678,7 +678,7 @@ function registerFomodRedmodAttributeExtractor(context) {
   context.registerPostInstallerAttributeExtractor(100, (payload) => extractFomodRedmodAttributes(context, payload));
 }
 
-// src/ui.ts
+// extensions/Cyberpunk2077/src/ui.ts
 var INSTALL_CANCELLED = "Cyberpunk 2077 mod installation cancelled by user";
 async function confirmInstall(context, title, content, confirmText = "\u7EE7\u7EED\u5B89\u88C5") {
   const response = await context.api.util.ui.request({
@@ -700,7 +700,7 @@ function notify(context, title, content, variant = "warning") {
   });
 }
 
-// src/launchOptions/arguments.ts
+// extensions/Cyberpunk2077/src/launchOptions/arguments.ts
 var REDMOD_STEAM_ARGUMENT = "-modded";
 function hasLaunchOptionArgument(launchOptions, argument = REDMOD_STEAM_ARGUMENT) {
   const expected = String(argument || "").toLowerCase();
@@ -726,7 +726,7 @@ function hasLaunchOptionArgument(launchOptions, argument = REDMOD_STEAM_ARGUMENT
   return tokens.some((value2) => value2.toLowerCase() === expected);
 }
 
-// src/launchOptions/prompt.ts
+// extensions/Cyberpunk2077/src/launchOptions/prompt.ts
 function buildRedmodLaunchOptionPrompt(missingUserCount) {
   const userText = missingUserCount === 1 ? "1 \u4E2A\u672C\u5730 Steam \u7528\u6237" : `${missingUserCount} \u4E2A\u672C\u5730 Steam \u7528\u6237`;
   return [
@@ -739,7 +739,7 @@ function buildRedmodLaunchOptionPrompt(missingUserCount) {
   ].join("");
 }
 
-// src/launchOptions/coordinator.ts
+// extensions/Cyberpunk2077/src/launchOptions/coordinator.ts
 function responsePayload(response) {
   return response?.payload && typeof response.payload === "object" ? response.payload : {};
 }
@@ -817,7 +817,7 @@ var RedmodSteamLaunchOptionCoordinator = class {
   }
 };
 
-// src/loadOrder/archive.ts
+// extensions/Cyberpunk2077/src/loadOrder/archive.ts
 var import_promises = __toESM(require("fs/promises"));
 var import_path4 = __toESM(require("path"));
 var ARCHIVE_LOAD_ORDER_PROVIDER_ID = "archive";
@@ -897,7 +897,7 @@ function registerArchiveLoadOrder(context) {
   context.registerLoadOrder(registration);
 }
 
-// src/loadOrder/index.ts
+// extensions/Cyberpunk2077/src/loadOrder/index.ts
 function registerRedmodLoadOrder(context) {
   const launchOptions = new RedmodSteamLaunchOptionCoordinator(context);
   context.registerAttributeExtractor(100, extractRedmodAttributes);
@@ -921,7 +921,7 @@ function registerRedmodLoadOrder(context) {
   registerArchiveLoadOrder(context);
 }
 
-// src/requirements/redmod.ts
+// extensions/Cyberpunk2077/src/requirements/redmod.ts
 async function fileExists2(context, filePath) {
   try {
     return Boolean((await context.api.util.fs.stat(filePath))?.isFile);
@@ -971,7 +971,7 @@ function createRedmodSteamPrerequisite(context) {
   };
 }
 
-// src/game.ts
+// extensions/Cyberpunk2077/src/game.ts
 async function findGamePath(context) {
   return (await context.api.util.GameStoreHelper.findByAppId(GAME_ID))?.gamePath;
 }
@@ -1000,7 +1000,7 @@ function registerCyberpunkGame(context) {
   context.registerExtensionAction(GAME_ID, "getRedmodStatus", (gamePath) => getRedmodStatus(context, String(gamePath || "")));
 }
 
-// ../../utils/fomod-utils/dist/security/paths.js
+// utils/fomod-utils/dist/security/paths.js
 var DRIVE_OR_UNC = /^(?:[a-z]:|\\\\|\/\/)/i;
 function normalizeArchivePath(input, allowEmpty = false) {
   const raw = String(input ?? "").replace(/\\/g, "/").trim();
@@ -1047,7 +1047,7 @@ function findFomodRoot(files) {
   };
 }
 
-// ../../utils/fomod-utils/dist/security/xml.js
+// utils/fomod-utils/dist/security/xml.js
 var MAX_XML_BYTES = 2 * 1024 * 1024;
 var MAX_OPTIONS = 2e3;
 function assertSafeXml(xml) {
@@ -1074,7 +1074,7 @@ function assertSupportedXmlFeatures(xml) {
   throw error;
 }
 
-// ../../utils/fomod-utils/dist/parser/xml-helpers.js
+// utils/fomod-utils/dist/parser/xml-helpers.js
 function list(value) {
   if (value === void 0 || value === null)
     return [];
@@ -1095,7 +1095,7 @@ function boolAttr(node, name) {
   return attr(node, name, "false").toLowerCase() === "true";
 }
 
-// ../../utils/fomod-utils/dist/parser/module-config.js
+// utils/fomod-utils/dist/parser/module-config.js
 var OPTION_TYPES = /* @__PURE__ */ new Set(["Required", "Recommended", "Optional", "NotUsable", "CouldBeUsable"]);
 var GROUP_TYPES = /* @__PURE__ */ new Set(["SelectAny", "SelectAll", "SelectExactlyOne", "SelectAtMostOne", "SelectAtLeastOne"]);
 var fileOrder = 0;
@@ -1252,7 +1252,7 @@ function parseModuleConfig(parsed) {
   return model;
 }
 
-// ../../utils/fomod-utils/dist/parser/info.js
+// utils/fomod-utils/dist/parser/info.js
 function parseInfoXml(parsed) {
   const root = first(parsed.fomod || parsed.Fomod || parsed.fomodInfo || Object.values(parsed)[0]);
   if (!root || typeof root !== "object")
@@ -1265,7 +1265,7 @@ function parseInfoXml(parsed) {
   };
 }
 
-// ../../utils/fomod-utils/dist/installer/errors.js
+// utils/fomod-utils/dist/installer/errors.js
 var FomodError = class extends Error {
   code;
   details;
@@ -1283,7 +1283,7 @@ function asFomodError(error, fallbackCode = "FOMOD_INVALID_CONFIG") {
   return new FomodError(String(value?.code || fallbackCode), String(value?.message || value || "FOMOD installation failed"), value?.details);
 }
 
-// ../../utils/fomod-utils/dist/evaluator/dependencies.js
+// utils/fomod-utils/dist/evaluator/dependencies.js
 function evaluateDependency(dependency, state) {
   if (!dependency)
     return true;
@@ -1318,7 +1318,7 @@ function resolveOptionType(descriptor, state) {
   return descriptor.defaultType;
 }
 
-// ../../utils/fomod-utils/dist/evaluator/selection.js
+// utils/fomod-utils/dist/evaluator/selection.js
 function defaultSelections(group, optionTypes2) {
   const usable = group.options.filter((option) => optionTypes2[option.id] !== "NotUsable");
   const required = usable.filter((option) => optionTypes2[option.id] === "Required").map((option) => option.id);
@@ -1353,7 +1353,7 @@ function validateStepSelections(step, selectedIds, optionTypes2) {
   return result;
 }
 
-// ../../utils/fomod-utils/dist/installer/files.js
+// utils/fomod-utils/dist/installer/files.js
 function expandFileItems(items, archiveFiles, packageRoot) {
   const byLower = new Map(archiveFiles.map((source) => [source.replace(/\\/g, "/").toLowerCase(), source]));
   const mappings = [];
@@ -1393,7 +1393,7 @@ function expandFileItems(items, archiveFiles, packageRoot) {
   }));
 }
 
-// ../../utils/fomod-utils/dist/installer/images.js
+// utils/fomod-utils/dist/installer/images.js
 var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 var MIME_BY_EXT = {
   png: "image/png",
@@ -1421,7 +1421,7 @@ async function loadImageDataUrl(imagePath, packageRoot, stagingPath, pathApi, fs
   }
 }
 
-// ../../utils/fomod-utils/dist/installer/run.js
+// utils/fomod-utils/dist/installer/run.js
 function flattenSelections(selections) {
   return new Set(Object.values(selections).flat());
 }
@@ -1608,7 +1608,7 @@ async function runFomod(options) {
   return { instructions, state };
 }
 
-// ../../utils/fomod-utils/dist/installer/register.js
+// utils/fomod-utils/dist/installer/register.js
 async function sha256(value) {
   const bytes = new TextEncoder().encode(value);
   const cryptoApi = globalThis.crypto?.subtle;
@@ -1678,7 +1678,7 @@ function registerFomodInstaller(contextValue, options) {
   });
 }
 
-// src/installers/shared.ts
+// extensions/Cyberpunk2077/src/installers/shared.ts
 function copy(file, destination = file.path) {
   return { type: "copy", source: file.source, destination };
 }
@@ -1727,7 +1727,7 @@ function mapSame(mapped, files) {
   for (const file of files) mapInstruction(mapped, file);
 }
 
-// src/installers/amm.ts
+// extensions/Cyberpunk2077/src/installers/amm.ts
 var AMM_COLLAB_DIRS = [
   "Custom Appearances",
   "Custom Entities",
@@ -1802,7 +1802,7 @@ var ammCandidate = {
   }
 };
 
-// src/installers/config.ts
+// extensions/Cyberpunk2077/src/installers/config.ts
 var JSON_PROTECTED_PATHS = /* @__PURE__ */ new Set([
   ...Object.values(JSON_CANONICAL_PATHS).map((path6) => path6.toLowerCase()),
   "r6/config/settings/options.json",
@@ -1936,7 +1936,7 @@ var ini = {
 };
 var CONFIG_CANDIDATES = { ini, jsonConfig, xmlConfig };
 
-// src/installers/core.ts
+// extensions/Cyberpunk2077/src/installers/core.ts
 var REDSCRIPT_CURRENT = [
   "engine/config/base/scripts.ini",
   "engine/tools/scc.exe",
@@ -2067,7 +2067,7 @@ var CORE_CANDIDATES = [
   strictCandidate("Core CyberScript", MOD_TYPE.coreCyberScript, CYBERSCRIPT[0], CYBERSCRIPT)
 ];
 
-// src/installers/red4ext/safety.ts
+// extensions/Cyberpunk2077/src/installers/red4ext/safety.ts
 var RED4EXT_RESERVED_DLL_DIRECTORY = "bin/x64";
 function isDangerousRed4extDll(file) {
   if (extname(file.path) !== ".dll") return false;
@@ -2085,7 +2085,7 @@ function assertSafeRed4ext(files) {
   throw new Error(`RED4ext Mod \u5305\u542B\u7981\u6B62\u8986\u76D6\u7684\u8FD0\u884C\u5E93 DLL\uFF1A${dangerous.map((file) => file.path).join(", ")}`);
 }
 
-// src/installers/gameplay.ts
+// extensions/Cyberpunk2077/src/installers/gameplay.ts
 var CET_PREFIX = `${PATHS.cetMods.toLowerCase()}/`;
 var REDSCRIPT_PREFIX = `${PATHS.redscript.toLowerCase()}/`;
 var RED4EXT_PREFIX = `${PATHS.red4extPlugins.toLowerCase()}/`;
@@ -2291,7 +2291,7 @@ var archive = {
 };
 var GAMEPLAY_CANDIDATES = { asi, red4ext, cet, redscript, audioware, tweakXL, archive };
 
-// src/installers/redmod.ts
+// extensions/Cyberpunk2077/src/installers/redmod.ts
 function hasRedmod(files, canonicalOnly = false) {
   return hasRedmodInfo(files, canonicalOnly);
 }
@@ -2326,7 +2326,7 @@ var redmodCandidate = {
   }
 };
 
-// src/installers/multitype.ts
+// extensions/Cyberpunk2077/src/installers/multitype.ts
 function detectedKinds(input) {
   const files = input.pkg.files;
   return [
@@ -2390,7 +2390,7 @@ var multiTypeCandidate = {
   }
 };
 
-// src/installers/preset.ts
+// extensions/Cyberpunk2077/src/installers/preset.ts
 var CYBERCAT_KEYS = [
   "DataExists",
   "Unknown1",
@@ -2440,7 +2440,7 @@ var presetCandidate = {
   }
 };
 
-// src/installers/pipeline.ts
+// extensions/Cyberpunk2077/src/installers/pipeline.ts
 var PIPELINE = [
   ...CORE_CANDIDATES,
   GAMEPLAY_CANDIDATES.asi,
@@ -2470,7 +2470,7 @@ async function installCyberpunkPackage(context, files, stagingPath = "", options
   return installFallback(input);
 }
 
-// src/modTypes.ts
+// extensions/Cyberpunk2077/src/modTypes.ts
 function isCyberpunk(gameId) {
   return Number(gameId) === GAME_ID;
 }
@@ -2501,7 +2501,7 @@ function registerCyberpunkModTypes(context) {
   );
 }
 
-// src/deploymentDirectories.ts
+// extensions/Cyberpunk2077/src/deploymentDirectories.ts
 var import_promises2 = __toESM(require("fs/promises"));
 var import_path5 = __toESM(require("path"));
 var FRAMEWORK_DIRECTORIES = {
@@ -2526,7 +2526,7 @@ function registerDeploymentDirectories(context) {
   context.registerManagedDeploymentHook("afterEnable", {}, prepareDeploymentDirectories);
 }
 
-// src/index.ts
+// extensions/Cyberpunk2077/src/index.ts
 async function main(context) {
   registerCyberpunkGame(context);
   registerCyberpunkModTypes(context);
