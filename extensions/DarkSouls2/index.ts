@@ -9,6 +9,7 @@ export const game: SoulsGame = {
   nexusDomain: 'darksouls2',
   loader: 'me2',
   launchMode: 'dinput8',
+  requiredModId: 136739,
   resourceDirectories: ['model', 'map', 'param', 'menu', 'msg', 'event', 'sound', 'font', 'material', 'chr', 'obj', 'sfx', 'shader', 'other'],
   resourceFiles: ['enc_regulation.bnd.dcx'],
 }

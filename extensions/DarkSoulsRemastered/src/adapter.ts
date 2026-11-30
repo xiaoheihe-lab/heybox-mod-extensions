@@ -14,6 +14,11 @@ import {
 
 declare const require: any
 
+export interface SeamlessCoopConfig {
+  launcher: string
+  dll: string
+}
+
 export interface SoulsGame {
   appid: number
   name: string
@@ -24,8 +29,15 @@ export interface SoulsGame {
   resourceFiles: readonly string[]
   loader: 'me2' | 'sotfs'
   launchMode?: 'dinput8' | 'launcher'
-  seamlessCoop?: boolean
+  requiredModId?: number
+  seamlessCoop?: boolean | SeamlessCoopConfig
   gameNativeDlls?: readonly string[]
+}
+
+export function resolveSeamlessCoopConfig(game: SoulsGame): SeamlessCoopConfig | undefined {
+  if (!game.seamlessCoop) return undefined
+  if (game.seamlessCoop === true) return { launcher: SEAMLESS_COOP_LAUNCHER, dll: 'ersc.dll' }
+  return game.seamlessCoop
 }
 
 export const OVERRIDE_DIRECTORY = 'heybox-mods'
@@ -88,8 +100,10 @@ function fileBasename(filePath: string): string {
 }
 
 function seamlessCoopAnchor(files: ArchiveFile[], game: SoulsGame): string | undefined {
-  if (!game.seamlessCoop) return undefined
-  const launchers = files.filter(file => fileBasename(file.path).toLowerCase() === SEAMLESS_COOP_LAUNCHER)
+  const seamless = resolveSeamlessCoopConfig(game)
+  if (!seamless) return undefined
+  const launcherName = seamless.launcher.toLowerCase()
+  const launchers = files.filter(file => fileBasename(file.path).toLowerCase() === launcherName)
   if (!launchers.length) return undefined
   const roots = [...new Set(launchers.map(file => parentPrefix(file.path)))]
   if (roots.length > 1) throw new Error('Multiple Seamless Co-op packages: select one package before installing')
@@ -132,12 +146,14 @@ function rootAnchor(files: ArchiveFile[], game?: SoulsGame): string | undefined 
 }
 
 function resourceAnchor(files: ArchiveFile[], game: SoulsGame): string | undefined {
+  const dirs = new Set(game.resourceDirectories.map(item => item.toLowerCase()))
+  const fileNames = new Set(game.resourceFiles.map(item => item.toLowerCase()))
   const roots = new Set<string>()
   for (const file of files) {
     const parts = file.path.split('/')
     const index = parts.findIndex((part, i) => i < parts.length - 1
-      ? game.resourceDirectories.includes(part.toLowerCase())
-      : game.resourceFiles.includes(part.toLowerCase()))
+      ? dirs.has(part.toLowerCase())
+      : fileNames.has(part.toLowerCase()))
     if (index >= 0) roots.add(parts.slice(0, index).join('/') + (index ? '/' : ''))
   }
   if (roots.size > 1) throw new Error('Multiple resource roots: select one variant before installing')
@@ -264,14 +280,16 @@ export function createInstallers(game: SoulsGame) {
   const testResources: InstallerTest = (files, gameId) => ({ supported: classify(files, gameId) === 'resource' })
 
   const installSeamless: InstallerInstall = input => {
+    const seamless = resolveSeamlessCoopConfig(game)
     const files = archiveFiles(input)
     const prefix = seamlessCoopAnchor(files, game)
-    if (prefix === undefined) throw new Error('No Seamless Co-op launcher found')
+    if (!seamless || prefix === undefined) throw new Error('No Seamless Co-op launcher found')
     const instructions: Instruction[] = copyTree(files, prefix, '', target => {
       if (/\.(?:ini|json|cfg|log)$/i.test(target)) return { verification: 'exists' }
       return undefined
     })
-    const coopDll = instructions.find(item => item.type === 'copy' && item.destination.toLowerCase().endsWith('ersc.dll'))
+    const dllName = seamless.dll.toLowerCase()
+    const coopDll = instructions.find(item => item.type === 'copy' && fileBasename(item.destination).toLowerCase() === dllName)
     if (coopDll) {
       instructions.push({
         type: 'generatefile',
@@ -448,57 +466,227 @@ export function requiredLoaderFiles(game: SoulsGame): string[] {
   ]
 }
 
+export interface ExtensionRequirementNotice {
+  title: string
+  content: string
+  confirmText?: string
+  cancelText?: string
+}
+
+const FOREIGN_ME_PROBE_FILES = [
+  'modengine.ini',
+  'modengine2.dll',
+  'modengine2_launcher.exe',
+  'config_eldenring.toml',
+  'config_darksouls3.toml',
+  'config_darksouls2.toml',
+  'config_darksoulsremastered.toml',
+  'launchmod_eldenring.bat',
+  'launchmod_darksouls3.bat',
+  'launchmod_darksouls2.bat',
+  'launchmod_darksoulsremastered.bat',
+] as const
+
+async function isFilePresent(context: IExtensionContext, filePath: string): Promise<boolean> {
+  try {
+    return Boolean((await context.api.util.fs.stat(filePath)).isFile)
+  } catch {
+    return false
+  }
+}
+
+async function detectExistingLoaderNotice(
+  context: IExtensionContext,
+  game: SoulsGame,
+  directory: string,
+  state: { hasManagedMarker: boolean; managedConfigValid: boolean; hasManagedDinput8: boolean },
+): Promise<{ existingLoaderFiles: string[]; notice?: ExtensionRequirementNotice }> {
+  if (!directory) return { existingLoaderFiles: [] }
+  const join = context.api.util.path.join
+  const expectedLaunchMode = game.launchMode || 'dinput8'
+  const isLauncherMode = expectedLaunchMode === 'launcher'
+  const configFile = game.loader === 'me2' ? 'modengine.toml' : 'modengine.ini'
+
+  const [hasConfigFile, hasDinput8, ...foreignMeFlags] = await Promise.all([
+    isFilePresent(context, join(directory, configFile)),
+    isFilePresent(context, join(directory, 'dinput8.dll')),
+    ...FOREIGN_ME_PROBE_FILES.map(file => isFilePresent(context, join(directory, file))),
+  ])
+
+  const foreignMeFiles = FOREIGN_ME_PROBE_FILES.filter((_, index) => foreignMeFlags[index])
+  const hasUnmanagedConfig = hasConfigFile && (!state.hasManagedMarker || !state.managedConfigValid)
+  const hasUnmanagedDinput8 = hasDinput8 && (isLauncherMode || !state.hasManagedDinput8)
+
+  const existingLoaderFiles: string[] = []
+  if (hasUnmanagedConfig && !existingLoaderFiles.includes(configFile)) existingLoaderFiles.push(configFile)
+  for (const file of foreignMeFiles) {
+    if (!existingLoaderFiles.includes(file)) existingLoaderFiles.push(file)
+  }
+  if (hasUnmanagedDinput8) existingLoaderFiles.push('dinput8.dll')
+
+  if (existingLoaderFiles.length === 0) return { existingLoaderFiles }
+
+  const targetLabel = game.directory ? `游戏 ${game.directory}/ 目录` : '游戏根目录'
+
+  if (state.hasManagedMarker && hasUnmanagedConfig && foreignMeFiles.length === 0 && !hasUnmanagedDinput8) {
+    return {
+      existingLoaderFiles,
+      notice: {
+        title: `检测到 ${configFile} 已被修改`,
+        content: [
+          `检测到${targetLabel}中的 ${configFile} 不符合小黑盒受管格式（可能经过手动修改）。`,
+          '',
+          `小黑盒会自动维护 ${configFile} 并合并外部 DLL 列表，请勿手动编辑该文件。继续安装或修复前置将恢复受管配置（原文件会由 VFS 备份，卸载前置时可还原）。`,
+        ].join('\n'),
+        confirmText: '知道了，继续',
+      },
+    }
+  }
+
+  if (hasUnmanagedConfig || foreignMeFiles.length > 0) {
+    const fileList = existingLoaderFiles.join('、')
+    const lines = [
+      `检测到${targetLabel}中已存在非小黑盒受管的 Mod Engine 文件：${fileList}。`,
+      '',
+      '• 继续安装小黑盒前置会由 VFS 备份并接管同名文件（卸载前置时自动还原），但旧配置中手写的 Mod 路径不会被自动合并。',
+    ]
+    if (isLauncherMode) {
+      lines.push('• 艾尔登法环将通过小黑盒「ModEngine 2 离线启动」运行，请勿手动修改受管 modengine.toml，也不要把旧版 ME2 与小黑盒前置混在同目录运行。')
+      if (hasUnmanagedDinput8) {
+        lines.push('• 另外检测到目录中存在 dinput8.dll，通过 Steam 原版联网启动时可能触发 EAC 拦截，建议移除或通过小黑盒重新管理。')
+      }
+    } else {
+      lines.push('• 启用本前置后请勿再通过旧版外部 .bat 启动器启动游戏，也不要手动修改 modengine.toml，避免双引擎重复注入冲突。')
+      lines.push('• 建议停用旧版 ME2，并将原有 Mod 文件夹导入小黑盒统一管理。')
+    }
+    return {
+      existingLoaderFiles,
+      notice: {
+        title: '检测到游戏目录已有其它 Mod Engine 文件',
+        content: lines.join('\n'),
+        confirmText: '知道了，继续安装前置',
+      },
+    }
+  }
+
+  return {
+    existingLoaderFiles,
+    notice: {
+      title: '检测到游戏目录已有手动安装的 dinput8.dll',
+      content: isLauncherMode
+        ? [
+            `检测到${targetLabel}中已存在 dinput8.dll。`,
+            '',
+            '• 小黑盒的艾尔登法环前置采用无 dinput8.dll 的离线启动器方案以保护原版 Steam EAC 联机环境。',
+            '• 如该 dinput8.dll 为其它 Mod 加载器，通过 Steam 联网启动时可能触发 EAC 拦截，建议先移除并通过小黑盒统一管理 Mod。',
+          ].join('\n')
+        : [
+            `检测到${targetLabel}中已存在非小黑盒受管的 dinput8.dll（可能是手动安装的 Mod 或其它加载器）。`,
+            '',
+            '• 继续安装小黑盒前置会由 VFS 备份并接管该文件（卸载前置时自动还原），原有手工文件不会自动加入链式加载。',
+            '• 如需保留该 dinput8.dll Mod 并与其它 Mod 共存，请通过小黑盒 Mod 管理器重新导入安装，小黑盒会自动将其隔离并加入链式加载。',
+          ].join('\n'),
+      confirmText: '知道了，继续安装前置',
+    },
+  }
+}
+
 export async function getLoaderStatus(context: IExtensionContext, game: SoulsGame, gamePath?: string) {
   const resolved = String(gamePath || (await context.api.util.GameStoreHelper.findByAppId(game.appid))?.gamePath || '')
   const join = context.api.util.path.join
   const directory = resolved ? join(resolved, game.directory) : ''
   const files = requiredLoaderFiles(game)
   const expectedLaunchMode = game.launchMode || 'dinput8'
-  const checks = await Promise.all(files.map(async file => {
-    if (!directory) return false
-    try { return Boolean((await context.api.util.fs.stat(join(directory, file))).isFile) } catch { return false }
-  }))
+  const configFile = game.loader === 'me2' ? 'modengine.toml' : 'modengine.ini'
+  const checks = await Promise.all(files.map(file => (directory ? isFilePresent(context, join(directory, file)) : Promise.resolve(false))))
   let profileMatches = false
+  let hasManagedMarker = false
+  let managedConfigValid = false
+  let hasManagedDinput8 = false
   let externalDlls: string[] = []
-  if (directory && checks.every(Boolean)) {
-    try {
-      const [rawProfile, rawConfig] = await Promise.all([
-        context.api.util.fs.readFile(join(directory, LOADER_MARKER), 'utf8'),
-        context.api.util.fs.readFile(join(directory, game.loader === 'me2' ? 'modengine.toml' : 'modengine.ini'), 'utf8'),
-      ])
-      const profile = JSON.parse(String(rawProfile))
-      const launchModeMatches = expectedLaunchMode === 'launcher'
-        ? profile.launchMode === 'launcher'
-        : (!profile.launchMode || profile.launchMode === 'dinput8')
-      const configCheck = game.loader === 'me2'
-        ? parseManagedMe2Config(String(rawConfig))
-        : { valid: String(rawConfig).replace(/\r/g, '').trim() === SOTFS_CONFIG.trim(), externalDlls: [] }
-      externalDlls = configCheck.externalDlls
-      profileMatches = profile.schemaVersion === 1 && profile.appid === game.appid
-        && profile.loader === game.loader && launchModeMatches
-        && profile.overrideDirectory === OVERRIDE_DIRECTORY && configCheck.valid
-      if (profileMatches) {
-        const crypto = require('crypto')
-        const binaries = files.filter(file => /\.(?:dll|exe)$/i.test(file))
-        const hashes = await Promise.all(binaries.map(async file => {
-          const expected = profile.payloadHashes?.[file]
-          if (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)) return false
-          const bytes = await context.api.util.fs.readFile(join(directory, file))
-          return crypto.createHash('sha256').update(bytes).digest('hex') === expected
-        }))
-        profileMatches = hashes.every(Boolean)
+  let profile: Record<string, any> | null = null
+
+  if (directory) {
+    const markerIndex = files.indexOf(LOADER_MARKER)
+    const configIndex = files.indexOf(configFile)
+    const dinput8Index = files.indexOf('dinput8.dll')
+
+    if (markerIndex >= 0 && checks[markerIndex]) {
+      try {
+        const rawProfile = await context.api.util.fs.readFile(join(directory, LOADER_MARKER), 'utf8')
+        const parsed = JSON.parse(String(rawProfile))
+        const launchModeMatches = expectedLaunchMode === 'launcher'
+          ? parsed?.launchMode === 'launcher'
+          : (!parsed?.launchMode || parsed?.launchMode === 'dinput8')
+        if (
+          parsed?.schemaVersion === 1
+          && parsed?.appid === game.appid
+          && parsed?.loader === game.loader
+          && launchModeMatches
+          && parsed?.overrideDirectory === OVERRIDE_DIRECTORY
+        ) {
+          profile = parsed
+          hasManagedMarker = true
+        }
+      } catch { /* No valid managed marker */ }
+    }
+
+    if (configIndex >= 0 && checks[configIndex]) {
+      try {
+        const rawConfig = await context.api.util.fs.readFile(join(directory, configFile), 'utf8')
+        const configCheck = game.loader === 'me2'
+          ? parseManagedMe2Config(String(rawConfig))
+          : { valid: String(rawConfig).replace(/\r/g, '').trim() === SOTFS_CONFIG.trim(), externalDlls: [] }
+        managedConfigValid = configCheck.valid
+        if (configCheck.valid) externalDlls = configCheck.externalDlls
+      } catch { /* Config absent or unreadable */ }
+    }
+
+    if (hasManagedMarker && profile) {
+      const crypto = require('crypto')
+      if (expectedLaunchMode !== 'launcher' && dinput8Index >= 0 && checks[dinput8Index]) {
+        try {
+          const expectedDinput8 = profile.payloadHashes?.['dinput8.dll']
+          if (typeof expectedDinput8 === 'string' && /^[a-f0-9]{64}$/.test(expectedDinput8)) {
+            const bytes = await context.api.util.fs.readFile(join(directory, 'dinput8.dll'))
+            hasManagedDinput8 = crypto.createHash('sha256').update(bytes).digest('hex') === expectedDinput8
+          }
+        } catch { /* dinput8 absent or unreadable */ }
       }
-    } catch { /* A different loader/profile must not satisfy this deployment layout. */ }
+      if (checks.every(Boolean) && managedConfigValid) {
+        try {
+          const binaries = files.filter(file => /\.(?:dll|exe)$/i.test(file))
+          const hashes = await Promise.all(binaries.map(async file => {
+            const expected = profile!.payloadHashes?.[file]
+            if (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)) return false
+            const bytes = await context.api.util.fs.readFile(join(directory, file))
+            return crypto.createHash('sha256').update(bytes).digest('hex') === expected
+          }))
+          profileMatches = hashes.every(Boolean)
+        } catch { /* A different loader/profile must not satisfy this deployment layout. */ }
+      }
+    }
   }
+
   const requirements = profileMatches ? [] : [{
     key: `souls-resource-loader-${game.appid}`,
     name: `${game.name} 资源加载前置（小黑盒配置）`,
     requirement: 'enabled',
     modType: `${game.appid}-game-root`,
-    // No published Heybox Mod id exists yet. Keep the existing manual prerequisite flow.
+    ...(game.requiredModId ? { modId: game.requiredModId } : {}),
     url: game.loader === 'me2' ? 'https://github.com/Cloudef/ModEngine2' : 'https://github.com/rainergeis/ModEngine-DS2-Compatible',
   }]
-  return { installed: profileMatches, gamePath: resolved, externalDlls, requirements }
+  const detection = profileMatches
+    ? { existingLoaderFiles: [] }
+    : await detectExistingLoaderNotice(context, game, directory, { hasManagedMarker, managedConfigValid, hasManagedDinput8 })
+  return {
+    installed: profileMatches,
+    gamePath: resolved,
+    externalDlls,
+    requirements,
+    existingLoaderFiles: detection.existingLoaderFiles,
+    ...(detection.notice ? { notice: detection.notice } : {}),
+  }
 }
 
 export async function getRequiredMods(context: IExtensionContext, game: SoulsGame, gamePath?: string) {
@@ -506,7 +694,11 @@ export async function getRequiredMods(context: IExtensionContext, game: SoulsGam
   return status.installed ? status : {
     ...status,
     code: 'EXTENSION_REQUIRED_MODS_MISSING',
-    requirement: { code: 'EXTENSION_REQUIRED_MODS_MISSING', requirements: status.requirements },
+    requirement: {
+      code: 'EXTENSION_REQUIRED_MODS_MISSING',
+      requirements: status.requirements,
+      ...(status.notice ? { notice: status.notice } : {}),
+    },
   }
 }
 
@@ -674,7 +866,8 @@ export function registerSoulsGame(context: IExtensionContext, game: SoulsGame): 
     })
   }
 
-  if (typeof registerModTool === 'function' && game.seamlessCoop) {
+  const seamlessConfig = resolveSeamlessCoopConfig(game)
+  if (typeof registerModTool === 'function' && seamlessConfig) {
     registerModTool({
       id: `seamless-coop-${game.appid}`,
       title: 'Seamless Co-op 启动器',
@@ -682,19 +875,20 @@ export function registerSoulsGame(context: IExtensionContext, game: SoulsGame): 
         const gameDir = input.gamePath ? join(input.gamePath, game.directory) : ''
         let installed = false
         if (gameDir) {
-          try { installed = Boolean((await context.api.util.fs.stat(join(gameDir, SEAMLESS_COOP_LAUNCHER))).isFile) } catch { /* absent */ }
+          try { installed = Boolean((await context.api.util.fs.stat(join(gameDir, seamlessConfig.launcher))).isFile) } catch { /* absent */ }
         }
+        const readyMessage = isLauncherMode
+          ? '可直接启动无缝联机（独立存档）；如需同时加载其他资源 Mod，请改用「ModEngine 2 离线启动」'
+          : '可直接启动无缝联机（独立存档）；启用小黑盒前置后，从 Steam 直接启动即可自动与其它 Mod 同时生效'
         return {
           installed,
           attention: false,
-          message: installed
-            ? '可直接启动无缝联机（独立存档）；如需同时加载其他资源 Mod，请改用「ModEngine 2 离线启动」'
-            : '尚未安装 Seamless Co-op Mod',
+          message: installed ? readyMessage : '尚未安装 Seamless Co-op Mod',
         }
       },
       executable: async input => {
         const gameDir = join(input.gamePath, game.directory)
-        const launcherPath = join(gameDir, SEAMLESS_COOP_LAUNCHER)
+        const launcherPath = join(gameDir, seamlessConfig.launcher)
         try {
           if (!(await context.api.util.fs.stat(launcherPath)).isFile) throw new Error('missing')
         } catch {

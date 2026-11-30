@@ -89,6 +89,11 @@ module.exports = function verify(adapter, expected) {
   test('keeps resources in the override tree and excludes siblings outside the chosen archive root', () => {
     assert.equal(adapter.testResources(payload, game.appid).supported, true)
     assert.deepEqual(adapter.installResources(payload).instructions.map(item => item.destination), [resource, 'readme.txt'])
+    for (const topFile of game.resourceFiles) {
+      assert.equal(adapter.testResources([topFile], game.appid).supported, true)
+      assert.equal(adapter.testResources([topFile.toUpperCase()], game.appid).supported, true)
+      assert.deepEqual(adapter.installResources([topFile]).instructions.map(item => item.destination), [topFile])
+    }
     assert.equal(adapter.testResources(['loose.dds'], game.appid).supported, false)
     assert.equal(adapter.testResources(['DarkSoulsIII.exe'], game.appid).supported, false)
     assert.equal(adapter.testResources(['a/mod/' + resource, 'b/mod/' + resource], game.appid).supported, false)
@@ -122,7 +127,12 @@ module.exports = function verify(adapter, expected) {
     const absent = await adapter.getExtensionRequiredMods(context)
     assert.equal(absent.code, 'EXTENSION_REQUIRED_MODS_MISSING')
     assert.equal(absent.requirements.length, 1)
-    assert.equal(statCalls.length, files.length)
+    assert.equal(absent.requirements[0].modId, game.requiredModId)
+    assert.equal(absent.notice, undefined)
+    assert.deepEqual(absent.existingLoaderFiles, [])
+    for (const file of files) {
+      assert.ok(statCalls.includes(path.join(root, file)), `expected stat call for ${file}`)
+    }
     missing = new Set()
 
     const firstBinary = files.find(file => /\.(?:dll|exe)$/i.test(file))
@@ -283,28 +293,32 @@ module.exports = function verify(adapter, expected) {
   }
 
   if (game.seamlessCoop) {
+    const seamless = game.seamlessCoop === true
+      ? { launcher: 'ersc_launcher.exe', dll: 'ersc.dll' }
+      : game.seamlessCoop
+    const settingsFile = seamless.dll.replace(/\.dll$/i, '_settings.ini')
     test('supports Seamless Co-op installer, ME2 DLL chaining, and standalone launcher tool', async () => {
-      const coopFiles = ['SeamlessCoop_v184/ersc_launcher.exe', 'SeamlessCoop_v184/SeamlessCoop/ersc.dll', 'SeamlessCoop_v184/SeamlessCoop/ersc_settings.ini']
+      const coopFiles = [`SeamlessCoop_pkg/${seamless.launcher}`, `SeamlessCoop_pkg/SeamlessCoop/${seamless.dll}`, `SeamlessCoop_pkg/SeamlessCoop/${settingsFile}`]
       assert.equal(adapter.testSeamless(coopFiles, game.appid).supported, true)
       assert.equal(adapter.testRoot(coopFiles, game.appid).supported, false)
       assert.equal(adapter.testDll(coopFiles, game.appid).supported, false)
 
       const coopInstall = registered.installers.find(item => item[0].endsWith('-seamless-coop'))[3]
       const res = await coopInstall(coopFiles)
-      assert.ok(res.instructions.some(item => item.type === 'copy' && item.destination === 'ersc_launcher.exe'))
-      assert.ok(res.instructions.some(item => item.type === 'copy' && item.destination === 'SeamlessCoop/ersc.dll'))
+      assert.ok(res.instructions.some(item => item.type === 'copy' && item.destination === seamless.launcher))
+      assert.ok(res.instructions.some(item => item.type === 'copy' && item.destination === `SeamlessCoop/${seamless.dll}`))
       const gen = res.instructions.find(item => item.type === 'generatefile' && item.destination === 'modengine.toml')
       assert.ok(gen)
-      assert.deepEqual(adapter.parseExternalDllFragment(gen.data), ['SeamlessCoop\\ersc.dll'])
+      assert.deepEqual(adapter.parseExternalDllFragment(gen.data), [`SeamlessCoop\\${seamless.dll}`])
 
       const tool = registered.tools.find(item => item.id.startsWith('seamless-coop-'))
       assert.ok(tool)
       assert.equal((await tool.status({ gamePath: '/steam/game' })).installed, false)
-      extraExistingFiles.add('ersc_launcher.exe')
+      extraExistingFiles.add(seamless.launcher)
       assert.equal((await tool.status({ gamePath: '/steam/game' })).installed, true)
       const exec = await tool.executable({ gamePath: '/steam/game' })
-      assert.equal(exec.path, path.join(root, 'ersc_launcher.exe'))
-      extraExistingFiles.delete('ersc_launcher.exe')
+      assert.equal(exec.path, path.join(root, seamless.launcher))
+      extraExistingFiles.delete(seamless.launcher)
     })
   }
 
@@ -328,5 +342,37 @@ module.exports = function verify(adapter, expected) {
     assert.throws(() => adapter.installRoot(['a/dinput8.dll', 'b/dxgi.dll']), /Multiple game-root/)
     assert.equal(adapter.testDll(['OptionA/foo.dll', 'OptionB/foo.dll'], game.appid).supported, false)
     assert.throws(() => adapter.installDll(['OptionA/foo.dll', 'OptionB/foo.dll']), /Multiple DLL mod variants/)
+  })
+
+  test('attaches tailored pre-prompt notice when existing unmanaged ME2, dinput8.dll, or edited modengine.toml is detected', async () => {
+    // 1. Existing unmanaged ME2 files in game directory
+    missing = new Set(files)
+    extraExistingFiles.add(config)
+    extraExistingFiles.add('modengine2.dll')
+    const me2Existing = await adapter.getExtensionRequiredMods(context)
+    assert.equal(me2Existing.installed, false)
+    assert.deepEqual(me2Existing.existingLoaderFiles, [config, 'modengine2.dll'])
+    assert.match(me2Existing.requirement.notice.title, /Mod Engine/)
+    assert.match(me2Existing.requirement.notice.content, /modengine2\.dll/)
+    extraExistingFiles.clear()
+
+    // 2. Standalone unmanaged dinput8.dll (no ME2 files)
+    extraExistingFiles.add('dinput8.dll')
+    const dinput8Only = await adapter.getExtensionRequiredMods(context)
+    assert.equal(dinput8Only.installed, false)
+    assert.deepEqual(dinput8Only.existingLoaderFiles, ['dinput8.dll'])
+    assert.match(dinput8Only.requirement.notice.title, /dinput8\.dll/)
+    assert.match(dinput8Only.requirement.notice.content, isLauncher ? /EAC/ : /链式加载/)
+    extraExistingFiles.clear()
+    missing = new Set()
+
+    // 3. Managed loader marker intact, only modengine.toml manually modified
+    badConfig = true
+    const editedToml = await adapter.getExtensionRequiredMods(context)
+    assert.equal(editedToml.installed, false)
+    assert.deepEqual(editedToml.existingLoaderFiles, [config])
+    assert.match(editedToml.requirement.notice.title, /已被修改/)
+    assert.match(editedToml.requirement.notice.content, /手动/)
+    badConfig = false
   })
 }
