@@ -7,6 +7,10 @@
     "./re-engine": {
       "types": "./dist/re-engine/index.d.ts",
       "default": "./dist/re-engine/index.js"
+    },
+    "./bethesda": {
+      "types": "./dist/bethesda/index.d.ts",
+      "default": "./dist/bethesda/index.js"
     }
   },
   "scripts": {
@@ -14,8 +18,12 @@
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "pnpm run build && node --test test/*.test.mjs"
   },
+  "dependencies": {
+    "@heybox-mod-extensions/fomod-utils": "workspace:*"
+  },
   "devDependencies": {
-    "heybox-mod-api": "1.8.0",
+    "@types/node": "^22.0.0",
+    "heybox-mod-api": "1.17.0",
     "typescript": "^5.7.0"
   }
 }

@@ -1,5 +1,5 @@
 import { findFomodRoot } from '../security/paths.js';
-import { assertSafeXml, assertSupportedXmlFeatures } from '../security/xml.js';
+import { assertSafeXml, assertSupportedXmlFeatures, decodeXmlContent } from '../security/xml.js';
 import { parseModuleConfig } from '../parser/module-config.js';
 import { parseInfoXml } from '../parser/info.js';
 import { asFomodError, FomodError } from './errors.js';
@@ -19,7 +19,11 @@ export function isFomodPackage(files) {
 export function registerFomodInstaller(contextValue, options) {
     const context = contextValue;
     const isTargetGame = (gameId) => String(gameId) === String(options.gameId);
-    context.registerModType(options.typeId, 1000, isTargetGame, () => '{gamePath}', () => false, {
+    const targetPathOption = options.targetPath;
+    const getTargetPath = typeof targetPathOption === 'function'
+        ? targetPathOption
+        : () => targetPathOption || '{gamePath}';
+    context.registerModType(options.typeId, options.modTypePriority ?? 1000, isTargetGame, getTargetPath, () => false, {
         name: options.name || 'FOMOD Installer',
     });
     context.registerInstaller(options.typeId, options.priority ?? 100, (files, gameId) => ({
@@ -33,18 +37,19 @@ export function registerFomodInstaller(contextValue, options) {
         }
         try {
             const configPhysicalPath = context.api.util.path.join(stagingPath, located.configPath);
-            const raw = await context.api.util.fs.readFileAsync(configPhysicalPath, 'utf8');
-            const xml = String(raw);
+            const raw = await context.api.util.fs.readFileAsync(configPhysicalPath);
+            const xml = decodeXmlContent(raw);
             assertSafeXml(xml);
-            assertSupportedXmlFeatures(xml);
+            assertSupportedXmlFeatures(xml, { allowExtendedDependencies: options.allowExtendedDependencies });
             const parsed = await context.api.util.fileParseApi.parseXmlToObject(xml);
-            const model = parseModuleConfig(parsed);
+            const model = parseModuleConfig(parsed, { allowExtendedDependencies: options.allowExtendedDependencies });
             let info;
             const expectedInfoPath = `${located.root ? `${located.root}/` : ''}fomod/info.xml`.toLowerCase();
             const infoPath = files.find((file) => file.replace(/\\/g, '/').toLowerCase() === expectedInfoPath);
             if (infoPath) {
                 try {
-                    const infoXml = String(await context.api.util.fs.readFileAsync(context.api.util.path.join(stagingPath, infoPath), 'utf8'));
+                    const infoRaw = await context.api.util.fs.readFileAsync(context.api.util.path.join(stagingPath, infoPath));
+                    const infoXml = decodeXmlContent(infoRaw);
                     assertSafeXml(infoXml);
                     info = parseInfoXml(await context.api.util.fileParseApi.parseXmlToObject(infoXml));
                 }
@@ -63,11 +68,18 @@ export function registerFomodInstaller(contextValue, options) {
                 forceInteractive: fomodOptions.mode === 'reconfigure',
                 reuseOnly: fomodOptions.mode === 'reuse',
                 info,
+                allowInactiveFileState: options.allowExtendedDependencies === true,
+                ...(options.resolveDependencies
+                    ? { resolveDependencies: (filePaths) => options.resolveDependencies({ filePaths, stagingPath }) }
+                    : null),
                 api: context.api.util.fomod,
                 pathApi: context.api.util.path,
                 fsApi: context.api.util.fs,
             });
-            return { instructions: result.instructions, modTypeId: options.typeId };
+            const instructions = options.transformInstructions
+                ? await options.transformInstructions(result.instructions, { archiveFiles: files, stagingPath, packageRoot: located.root })
+                : result.instructions;
+            return { instructions, modTypeId: options.typeId };
         }
         catch (error) {
             throw asFomodError(error);

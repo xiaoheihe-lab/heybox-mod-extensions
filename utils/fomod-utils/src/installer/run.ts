@@ -7,6 +7,13 @@ import { FomodError } from './errors.js'
 import { loadImageDataUrl } from './images.js'
 import type { FomodInfoMetadata } from '../parser/info.js'
 
+export interface ResolvedFomodDependencies {
+  files?: Record<string, 'Active' | 'Inactive' | 'Missing'>
+  gameVersion?: string
+  fommVersion?: string
+  extenderVersions?: Record<string, string>
+}
+
 interface RunOptions {
   model: FomodModel
   configHash: string
@@ -17,10 +24,14 @@ interface RunOptions {
   forceInteractive: boolean
   reuseOnly?: boolean
   info?: FomodInfoMetadata
+  allowInactiveFileState?: boolean
+  resolveDependencies?: (filePaths: string[]) => Promise<ResolvedFomodDependencies>
   api: FomodApi
   pathApi: { join(...parts: unknown[]): string }
   fsApi: { readFileAsync(path: unknown): Promise<string | Buffer> }
 }
+
+type StaticDependencyContext = Pick<EvaluationState, 'files' | 'allowInactiveFileState' | 'gameVersion' | 'fommVersion' | 'extenderVersions'>
 
 function flattenSelections(selections: Record<string, string[]>): Set<string> {
   return new Set(Object.values(selections).flat())
@@ -29,10 +40,10 @@ function flattenSelections(selections: Record<string, string[]>): Set<string> {
 function replayState(
   model: FomodModel,
   selections: Record<string, string[]>,
-  files: EvaluationState['files'],
+  depContext: StaticDependencyContext,
   throughStepIndex = model.steps.length - 1,
 ): EvaluationState {
-  const state: EvaluationState = { flags: {}, files }
+  const state: EvaluationState = { flags: {}, ...depContext }
   const selected = flattenSelections(selections)
   for (const step of model.steps.slice(0, throughStepIndex + 1)) {
     for (const group of step.groups) {
@@ -48,9 +59,9 @@ function optionTypes(step: Step, state: EvaluationState): Record<string, ReturnT
   return Object.fromEntries(step.groups.flatMap((group) => group.options.map((option) => [option.id, resolveOptionType(option.type, state)])))
 }
 
-function isStoredSelectionValid(model: FomodModel, stored: FomodStoredState, files: EvaluationState['files']): boolean {
+function isStoredSelectionValid(model: FomodModel, stored: FomodStoredState, depContext: StaticDependencyContext): boolean {
   try {
-    const state: EvaluationState = { flags: {}, files }
+    const state: EvaluationState = { flags: {}, ...depContext }
     if (!evaluateDependency(model.moduleDependencies, state)) return false
     for (const step of model.steps) {
       if (!evaluateDependency(step.visible, state)) {
@@ -121,14 +132,29 @@ function collectInstallFiles(model: FomodModel, selections: Record<string, strin
 }
 
 export async function runFomod(options: RunOptions): Promise<{ instructions: Array<CopyInstruction | { type: 'attribute'; key: 'fomod'; value: FomodStoredState }>; state: FomodStoredState }> {
-  const dependencyResult = await options.api.resolveFileDependencies(options.model.allFileDependencyPaths)
-  const files = dependencyResult?.states || {}
+  let depContext: StaticDependencyContext
+  if (typeof options.resolveDependencies === 'function') {
+    const resolved = await options.resolveDependencies(options.model.allFileDependencyPaths)
+    depContext = {
+      files: resolved?.files || {},
+      allowInactiveFileState: options.allowInactiveFileState,
+      gameVersion: resolved?.gameVersion,
+      fommVersion: resolved?.fommVersion,
+      extenderVersions: resolved?.extenderVersions,
+    }
+  } else {
+    const dependencyResult = await options.api.resolveFileDependencies(options.model.allFileDependencyPaths)
+    depContext = {
+      files: dependencyResult?.states || {},
+      allowInactiveFileState: options.allowInactiveFileState,
+    }
+  }
   let selections: Record<string, string[]> = {}
   const stored = options.storedState
   const hasMatchingStoredState = stored?.schemaVersion === 1
     && stored.protocolVersion === '1.0'
     && stored.configHash === options.configHash
-  const canReuse = Boolean(hasMatchingStoredState && (options.reuseOnly || isStoredSelectionValid(options.model, stored!, files)))
+  const canReuse = Boolean(hasMatchingStoredState && (options.reuseOnly || isStoredSelectionValid(options.model, stored!, depContext)))
   if (options.reuseOnly && !canReuse) {
     throw new FomodError('FOMOD_INVALID_CONFIG', 'A compatible saved FOMOD selection is required for silent reuse')
   }
@@ -141,7 +167,7 @@ export async function runFomod(options: RunOptions): Promise<{ instructions: Arr
     let cursor = 0
     try {
       while (cursor < options.model.steps.length) {
-        const state = replayState(options.model, selections, files, cursor - 1)
+        const state = replayState(options.model, selections, depContext, cursor - 1)
         if (!evaluateDependency(options.model.moduleDependencies, state)) throw new FomodError('FOMOD_INVALID_CONFIG', 'FOMOD module dependencies are not satisfied')
         const step = options.model.steps[cursor]
         if (!evaluateDependency(step.visible, state)) {
@@ -153,7 +179,7 @@ export async function runFomod(options: RunOptions): Promise<{ instructions: Arr
         const existing = selections[step.id]
           || step.groups.flatMap((group) => defaultSelections(group, types))
         const projectedSelections = { ...selections, [step.id]: existing }
-        const projectedState = replayState(options.model, projectedSelections, files, cursor)
+        const projectedState = replayState(options.model, projectedSelections, depContext, cursor)
         const response = await options.api.requestStep({
           sessionId,
           moduleName: options.model.moduleName === 'FOMOD Installer' && options.info?.name
@@ -168,7 +194,7 @@ export async function runFomod(options: RunOptions): Promise<{ instructions: Arr
           stepIndex: cursor,
           totalSteps: options.model.steps.length,
           canGoBack: options.model.steps.slice(0, cursor).some((candidate, index) =>
-            evaluateDependency(candidate.visible, replayState(options.model, selections, files, index - 1))
+            evaluateDependency(candidate.visible, replayState(options.model, selections, depContext, index - 1))
           ),
           isLastStep: options.model.steps.slice(cursor + 1).every((candidate) => !evaluateDependency(candidate.visible, projectedState)),
           groups: await buildUiGroups(step, new Set(existing), types, options),
@@ -179,7 +205,7 @@ export async function runFomod(options: RunOptions): Promise<{ instructions: Arr
           let previous = cursor - 1
           while (previous > 0) {
             const candidate = options.model.steps[previous]
-            const candidateState = replayState(options.model, selections, files, previous - 1)
+            const candidateState = replayState(options.model, selections, depContext, previous - 1)
             if (evaluateDependency(candidate.visible, candidateState)) break
             delete selections[candidate.id]
             previous -= 1
@@ -198,7 +224,7 @@ export async function runFomod(options: RunOptions): Promise<{ instructions: Arr
     }
   }
 
-  const finalState = replayState(options.model, selections, files)
+  const finalState = replayState(options.model, selections, depContext)
   for (const option of selectedOptions(options.model, selections)) Object.assign(finalState.flags, option.flags)
   const selected = flattenSelections(selections)
   const groupSelections = Object.fromEntries(options.model.steps.flatMap((step) => step.groups.map((group) => [

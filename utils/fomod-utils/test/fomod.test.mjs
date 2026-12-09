@@ -12,6 +12,7 @@ import {
   runFomod,
   assertSafeXml,
   assertSupportedXmlFeatures,
+  decodeXmlContent,
   validateStepSelections,
 } from '../dist/index.js'
 
@@ -170,4 +171,64 @@ test('loads supported images as bounded data URLs and degrades invalid images', 
   assert.equal(await loadImageDataUrl('/absolute.png', '', 'stage', pathApi, {
     readFileAsync: async () => Buffer.alloc(1),
   }), undefined)
+})
+
+test('supports UTF-16LE/BE BOM decoding and opt-in Bethesda extended dependencies', async () => {
+  const xml = '<?xml version="1.0" encoding="utf-16"?><config><moduleName>SkyUI</moduleName></config>'
+  const utf16le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')])
+  assert.equal(decodeXmlContent(utf16le), xml)
+
+  const extXml = '<config><moduleDependencies><gameDependency version="1.6.640" /><fommDependency version="0.13.21" /><fileDependency file="USSEP.esp" state="Inactive" /></moduleDependencies></config>'
+  assert.doesNotThrow(() => assertSupportedXmlFeatures(extXml, { allowExtendedDependencies: true }))
+
+  const model = parseModuleConfig({
+    config: [{
+      moduleName: ['Patch'],
+      moduleDependencies: [{
+        $: { operator: 'And' },
+        gameDependency: [{ $: { version: '1.6.640' } }],
+        fommDependency: [{ $: { version: '0.13.21' } }],
+        skseDependency: [{ $: { version: '2.2.0' } }],
+        fileDependency: [{ $: { file: 'ussep.esp', state: 'Inactive' } }],
+      }],
+      requiredInstallFiles: [{ folder: [{ $: { source: '', destination: '' } }] }],
+    }],
+  }, { allowExtendedDependencies: true })
+
+  const depOk = evaluateDependency(model.moduleDependencies, {
+    flags: {},
+    files: { 'USSEP.esp': 'Inactive' },
+    allowInactiveFileState: true,
+    gameVersion: '1.6.1170.0',
+    fommVersion: '0.65.21',
+    extenderVersions: { skse: '2.2.6' },
+  })
+  assert.equal(depOk, true)
+
+  const depOldGame = evaluateDependency(model.moduleDependencies, {
+    flags: {},
+    files: { 'USSEP.esp': 'Inactive' },
+    allowInactiveFileState: true,
+    gameVersion: '1.5.97.0',
+    fommVersion: '0.65.21',
+    extenderVersions: { skse: '2.2.6' },
+  })
+  assert.equal(depOldGame, false)
+
+  // Missing extender when probed (extenderVersions: {}) must evaluate to false, whereas unprobed (undefined) stays permissive
+  assert.equal(evaluateDependency({ kind: 'extenderVersion', extender: 'skse', version: '2.2.0' }, {
+    flags: {},
+    files: {},
+    extenderVersions: {},
+  }), false)
+  assert.equal(evaluateDependency({ kind: 'extenderVersion', extender: 'skse', version: '2.2.0' }, {
+    flags: {},
+    files: {},
+  }), true)
+
+  const expanded = expandFileItems(model.requiredFiles, ['fomod/ModuleConfig.xml', 'MyMod.esp', 'meshes/a.nif'], '')
+  assert.deepEqual(expanded.map((item) => [item.source, item.destination]), [
+    ['MyMod.esp', 'MyMod.esp'],
+    ['meshes/a.nif', 'meshes/a.nif'],
+  ])
 })

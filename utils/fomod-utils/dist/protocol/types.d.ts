@@ -41,8 +41,9 @@ export interface FomodSessionClosePayload {
     status: 'completed' | 'cancelled' | 'failed';
     message?: string;
 }
+export type FomodFileState = 'Active' | 'Inactive' | 'Missing';
 export interface FomodFileDependencyResult {
-    states: Record<string, 'Active' | 'Missing'>;
+    states: Record<string, FomodFileState>;
 }
 export interface FomodStoredState {
     schemaVersion: 1;

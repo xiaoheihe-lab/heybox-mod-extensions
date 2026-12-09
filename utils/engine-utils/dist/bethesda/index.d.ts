@@ -1,0 +1,13 @@
+import type { IExtensionContext } from 'heybox-mod-api';
+import { type BethesdaGameProfile } from './types.js';
+export declare function registerBethesdaGame(context: IExtensionContext, profile: BethesdaGameProfile): boolean;
+export * from './types.js';
+export * from './files.js';
+export * from './paths.js';
+export * from './peVersion.js';
+export * from './pluginParser.js';
+export * from './ini.js';
+export * from './plugins.js';
+export * from './loadOrder.js';
+export * from './installers.js';
+export * from './tools.js';

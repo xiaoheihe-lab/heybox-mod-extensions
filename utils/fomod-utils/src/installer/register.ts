@@ -1,21 +1,32 @@
 import type { IExtensionContext } from 'heybox-mod-api'
-import type { FomodApi, FomodDeploymentOptions } from '../protocol/types.js'
+import type { FomodApi, FomodDeploymentOptions, FomodStoredState } from '../protocol/types.js'
 import { findFomodRoot } from '../security/paths.js'
-import { assertSafeXml, assertSupportedXmlFeatures } from '../security/xml.js'
+import { assertSafeXml, assertSupportedXmlFeatures, decodeXmlContent } from '../security/xml.js'
 import { parseModuleConfig } from '../parser/module-config.js'
 import { parseInfoXml, type FomodInfoMetadata } from '../parser/info.js'
 import { asFomodError, FomodError } from './errors.js'
-import { runFomod } from './run.js'
+import type { CopyInstruction } from './files.js'
+import { runFomod, type ResolvedFomodDependencies } from './run.js'
 
 interface FomodCapableContext extends IExtensionContext {
   api: IExtensionContext['api'] & { util: IExtensionContext['api']['util'] & { fomod: FomodApi } }
 }
 
+export type FomodOutputInstruction = CopyInstruction | { type: 'attribute'; key: 'fomod'; value: FomodStoredState }
+
 export interface RegisterFomodInstallerOptions {
   gameId: number | string
   typeId: string
   priority?: number
+  modTypePriority?: number
   name?: string
+  targetPath?: string | ((game: { gamePath?: string }) => string)
+  allowExtendedDependencies?: boolean
+  resolveDependencies?: (input: { filePaths: string[]; stagingPath: string }) => Promise<ResolvedFomodDependencies>
+  transformInstructions?: (
+    instructions: FomodOutputInstruction[],
+    context: { archiveFiles: string[]; stagingPath: string; packageRoot: string },
+  ) => Promise<Array<Record<string, unknown>>> | Array<Record<string, unknown>>
 }
 
 async function sha256(value: string): Promise<string> {
@@ -35,7 +46,11 @@ export function isFomodPackage(files: string[]): boolean {
 export function registerFomodInstaller(contextValue: IExtensionContext, options: RegisterFomodInstallerOptions): void {
   const context = contextValue as FomodCapableContext
   const isTargetGame = (gameId: number | string) => String(gameId) === String(options.gameId)
-  context.registerModType(options.typeId, 1000, isTargetGame, () => '{gamePath}', () => false, {
+  const targetPathOption = options.targetPath
+  const getTargetPath: (game: { gamePath?: string }) => string = typeof targetPathOption === 'function'
+    ? targetPathOption
+    : () => targetPathOption || '{gamePath}'
+  context.registerModType(options.typeId, options.modTypePriority ?? 1000, isTargetGame, getTargetPath, () => false, {
     name: options.name || 'FOMOD Installer',
   })
   context.registerInstaller(options.typeId, options.priority ?? 100, (files, gameId) => ({
@@ -48,18 +63,19 @@ export function registerFomodInstaller(contextValue: IExtensionContext, options:
     }
     try {
       const configPhysicalPath = context.api.util.path.join(stagingPath, located.configPath)
-      const raw = await context.api.util.fs.readFileAsync(configPhysicalPath, 'utf8')
-      const xml = String(raw)
+      const raw = await context.api.util.fs.readFileAsync(configPhysicalPath)
+      const xml = decodeXmlContent(raw as string | Buffer)
       assertSafeXml(xml)
-      assertSupportedXmlFeatures(xml)
+      assertSupportedXmlFeatures(xml, { allowExtendedDependencies: options.allowExtendedDependencies })
       const parsed = await context.api.util.fileParseApi.parseXmlToObject(xml)
-      const model = parseModuleConfig(parsed)
+      const model = parseModuleConfig(parsed, { allowExtendedDependencies: options.allowExtendedDependencies })
       let info: FomodInfoMetadata | undefined
       const expectedInfoPath = `${located.root ? `${located.root}/` : ''}fomod/info.xml`.toLowerCase()
       const infoPath = files.find((file) => file.replace(/\\/g, '/').toLowerCase() === expectedInfoPath)
       if (infoPath) {
         try {
-          const infoXml = String(await context.api.util.fs.readFileAsync(context.api.util.path.join(stagingPath, infoPath), 'utf8'))
+          const infoRaw = await context.api.util.fs.readFileAsync(context.api.util.path.join(stagingPath, infoPath))
+          const infoXml = decodeXmlContent(infoRaw as string | Buffer)
           assertSafeXml(infoXml)
           info = parseInfoXml(await context.api.util.fileParseApi.parseXmlToObject(infoXml))
         } catch (error) {
@@ -77,11 +93,18 @@ export function registerFomodInstaller(contextValue: IExtensionContext, options:
         forceInteractive: fomodOptions.mode === 'reconfigure',
         reuseOnly: fomodOptions.mode === 'reuse',
         info,
+        allowInactiveFileState: options.allowExtendedDependencies === true,
+        ...(options.resolveDependencies
+          ? { resolveDependencies: (filePaths) => options.resolveDependencies!({ filePaths, stagingPath }) }
+          : null),
         api: context.api.util.fomod,
         pathApi: context.api.util.path,
         fsApi: context.api.util.fs,
       })
-      return { instructions: result.instructions, modTypeId: options.typeId }
+      const instructions = options.transformInstructions
+        ? await options.transformInstructions(result.instructions, { archiveFiles: files, stagingPath, packageRoot: located.root })
+        : result.instructions
+      return { instructions, modTypeId: options.typeId }
     } catch (error) {
       throw asFomodError(error)
     }
