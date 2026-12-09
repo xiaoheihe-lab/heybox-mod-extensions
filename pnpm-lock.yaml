@@ -155,6 +155,18 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
+  extensions/Mewgenics:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.1
+      heybox-mod-api:
+        specifier: 1.17.0
+        version: 1.17.0
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
   extensions/MonsterHunterRise:
     dependencies:
       '@heybox-mod-extensions/engine-utils':
