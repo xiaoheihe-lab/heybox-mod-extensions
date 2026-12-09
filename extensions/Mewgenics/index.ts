@@ -1,17 +1,5 @@
 import type { IExtensionContext } from 'heybox-mod-api'
-import {
-  DLLS_MANIFEST_NAME,
-  DLLS_MANIFEST_RELPATH,
-  MODPATHS_MANIFEST_NAME,
-  MODPATHS_MANIFEST_RELPATH,
-  mergeDllsFragments,
-  mergeModPathsFragments,
-  naturalCompare,
-  parseDllsManifest,
-  parseModPathsManifest,
-  serializeDllsFragment,
-  serializeModPathsFragment,
-} from './src/manifest'
+import { naturalCompare } from './src/manifest'
 import {
   DLL_TYPE_ID,
   EXECUTABLE,
@@ -29,11 +17,10 @@ import {
   createInstallers,
   registerMewgenics,
   sanitizeModFolderName,
+  scanInstalledMods,
 } from './src/adapter'
 
 export {
-  DLLS_MANIFEST_NAME,
-  DLLS_MANIFEST_RELPATH,
   DLL_TYPE_ID,
   EXECUTABLE,
   GAME_ID,
@@ -44,21 +31,14 @@ export {
   LOADER_DLL,
   LOADER_TYPE_ID,
   MEWJECTOR_REQUIRED_MOD_ID,
-  MODPATHS_MANIFEST_NAME,
-  MODPATHS_MANIFEST_RELPATH,
   MODS_DIR,
   MULTI_MOD_ARCHIVE_ERROR,
   RESOURCE_TYPE_ID,
   createInstallers,
-  mergeDllsFragments,
-  mergeModPathsFragments,
   naturalCompare,
-  parseDllsManifest,
-  parseModPathsManifest,
   registerMewgenics,
   sanitizeModFolderName,
-  serializeDllsFragment,
-  serializeModPathsFragment,
+  scanInstalledMods,
 }
 
 export default function main(context: IExtensionContext): boolean {
