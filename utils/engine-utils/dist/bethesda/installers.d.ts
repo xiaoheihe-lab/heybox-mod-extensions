@@ -50,4 +50,9 @@ export declare function buildBethesdaDataInstructions(files: string[], profile: 
 }): BethesdaCopyInstruction[];
 export declare function isBethesdaFallbackArchive(files: string[], _profile: BethesdaGameProfile): boolean;
 export declare function buildBethesdaFallbackInstructions(files: string[], profile: BethesdaGameProfile, myGamesDir?: string): BethesdaCopyInstruction[];
-export declare function registerBethesdaInstallers(runtime: BethesdaRuntime, profile: BethesdaGameProfile, modTypes: BethesdaModTypeIds, resolveGamePath: () => Promise<string | undefined>): void;
+export declare function registerBethesdaInstallers(runtime: BethesdaRuntime, profile: BethesdaGameProfile, modTypes: BethesdaModTypeIds, resolveGamePath: () => Promise<string | undefined>, options?: {
+    guardInstructions?: (instructions: ReadonlyArray<{
+        type?: string;
+        destination?: string;
+    }>) => Promise<void>;
+}): void;

@@ -10,4 +10,5 @@ export * from './ini.js';
 export * from './plugins.js';
 export * from './loadOrder.js';
 export * from './installers.js';
+export * from './requirements.js';
 export * from './tools.js';

@@ -82,6 +82,10 @@ export function registerFomodInstaller(contextValue, options) {
             return { instructions, modTypeId: options.typeId };
         }
         catch (error) {
+            if (error?.code === 'EXTENSION_REQUIRED_MODS_MISSING'
+                || error?.result?.code === 'EXTENSION_REQUIRED_MODS_MISSING') {
+                throw error;
+            }
             throw asFomodError(error);
         }
     });

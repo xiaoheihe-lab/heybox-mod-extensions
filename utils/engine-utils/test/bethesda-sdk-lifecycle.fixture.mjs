@@ -183,7 +183,39 @@ async function runFallout4Scenario(repoRoot, root) {
     await fs.mkdir(path.dirname(pluginsTxtPath), { recursive: true })
     await fs.writeFile(pluginsTxtPath, 'DisabledMod.esp\r\n', 'latin1')
 
-    // 1. Install F4SE
+    // 0. Before F4SE is installed: F4SE DLL plugin (both bare plugin and FOMOD) triggers EXTENSION_REQUIRED_MODS_MISSING for modId 138821
+    const reqBefore = await context.callAction('getExtensionRequiredMods', [])
+    assert.equal(reqBefore.installed, false)
+    assert.equal(reqBefore.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+    assert.equal(reqBefore.requirements[0].modId, '138821')
+    assert.equal(reqBefore.requirements[0].openModDetailDialog, false)
+
+    await ingestMod(pool, manifest, '5_1', 'High FPS Physics Fix', {
+      'Plugins/HighFPSPhysicsFix.dll': 'dll-bin',
+      'Plugins/HighFPSPhysicsFix.ini': '[Main]\r\nEnableVSync=false\r\n',
+    })
+    await assert.rejects(
+      () => context.enableLocalMod('5_1'),
+      (err) => err?.result?.code === 'EXTENSION_REQUIRED_MODS_MISSING' && err?.result?.requirements?.[0]?.modId === '138821',
+    )
+
+    const dllFomodXml = `<?xml version="1.0" encoding="utf-8"?>
+<config>
+  <moduleName>F4SE DLL FOMOD</moduleName>
+  <requiredInstallFiles>
+    <file source="Core/F4SE/Plugins/FomodGuard.dll" destination="F4SE/Plugins/FomodGuard.dll" />
+  </requiredInstallFiles>
+</config>`
+    await ingestMod(pool, manifest, '6_1', 'FOMOD DLL Plugin', {
+      'fomod/ModuleConfig.xml': dllFomodXml,
+      'Core/F4SE/Plugins/FomodGuard.dll': 'dll-bin',
+    })
+    await assert.rejects(
+      () => context.enableLocalMod('6_1'),
+      (err) => err?.result?.code === 'EXTENSION_REQUIRED_MODS_MISSING' && err?.result?.requirements?.[0]?.modId === '138821',
+    )
+
+    // 1. Install F4SE (never self-blocked); afterwards getExtensionRequiredMods reports installed & DLL mods enable cleanly
     await ingestMod(pool, manifest, '10_1', 'F4SE 0.7.2', {
       'f4se_0_7_2/f4se_loader.exe': buildPeWithVersion(0, 7, 2, 0),
       'f4se_0_7_2/f4se_1_10_984.dll': 'dll',
@@ -194,6 +226,14 @@ async function runFallout4Scenario(repoRoot, root) {
     assert.equal((await fs.stat(path.join(gamePath, 'f4se_loader.exe'))).isFile(), true)
     assert.equal((await fs.stat(path.join(gamePath, 'Data', 'Scripts', 'Actor.pex'))).isFile(), true)
     await assert.rejects(() => fs.stat(path.join(gamePath, 'src')))
+
+    const reqAfter = await context.callAction('getExtensionRequiredMods', [])
+    assert.equal(reqAfter.installed, true)
+    assert.deepEqual(reqAfter.requirements, [])
+    await context.enableLocalMod('5_1')
+    assert.equal((await fs.stat(path.join(gamePath, 'Data', 'F4SE', 'Plugins', 'HighFPSPhysicsFix.dll'))).isFile(), true)
+    await context.enableLocalMod('6_1')
+    assert.equal((await fs.stat(path.join(gamePath, 'Data', 'F4SE', 'Plugins', 'FomodGuard.dll'))).isFile(), true)
 
     // 2. Install Base.esp + Patch.esp (ESL-flagged ESP depending on Base.esp) + INI tweak
     await ingestMod(pool, manifest, '20_1', 'Base Mod', {

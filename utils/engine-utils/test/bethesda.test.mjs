@@ -12,6 +12,8 @@ import {
   buildEnbInstructions,
   buildRootInjectorInstructions,
   buildScriptExtenderInstructions,
+  createBethesdaModTypeIds,
+  createScriptExtenderRequirementSupport,
   detectBethesdaStore,
   detectInstalledScriptExtenderDlls,
   ensureBethesdaArchiveInvalidation,
@@ -25,6 +27,7 @@ import {
   isRootInjectorArchive,
   isScriptExtenderArchive,
   mergeBethesdaIni,
+  needsScriptExtender,
   parseBethesdaPluginBuffer,
   parseLoadOrderTxt,
   parsePeFileVersionBuffer,
@@ -742,6 +745,73 @@ test('registerBethesdaTools status exposes message, summary, warnings, and atten
   } finally {
     if (oldDocs === undefined) delete process.env.FALLOUT4_DOCUMENTS_ROOT
     else process.env.FALLOUT4_DOCUMENTS_ROOT = oldDocs
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('conditional xSE prerequisite guard only intercepts Mods deploying xSE DLL plugins when loader is missing', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bethesda-xse-req-'))
+  try {
+    const profileWithReq = {
+      ...FO4_PROFILE,
+      scriptExtender: {
+        ...FO4_PROFILE.scriptExtender,
+        requirementModId: '138821',
+      },
+    }
+    const modTypes = createBethesdaModTypeIds(profileWithReq.steamAppId)
+    const req = createScriptExtenderRequirementSupport(profileWithReq, modTypes, async () => dir)
+
+    assert.equal(req.requirementConfigured, true)
+    assert.deepEqual(req.getLocalModFeatures(), [
+      { modId: 138821, marked: true, mark: { type: 'prerequisite', label: '前置框架' } },
+    ])
+
+    // Regular textures & .esp do NOT require F4SE
+    const regularInstructions = [
+      { type: 'copy', destination: 'Data/CoolMod.esp' },
+      { type: 'copy', destination: 'Data/textures/armor.dds' },
+      { type: 'copy', destination: 'Data/F4SE/Plugins/SomePreset.ini' },
+    ]
+    assert.equal(needsScriptExtender(regularInstructions, profileWithReq), false)
+    await req.assertInstalledForInstructions(regularInstructions)
+
+    // F4SE DLL plugins DO require F4SE
+    const dllInstructions = [
+      { type: 'copy', destination: 'Data/F4SE/Plugins/HighFPSPhysicsFix.dll' },
+      { type: 'copy', destination: 'Data/F4SE/Plugins/HighFPSPhysicsFix.ini' },
+    ]
+    assert.equal(needsScriptExtender(dllInstructions, profileWithReq), true)
+
+    const missing = await req.getRequiredMods()
+    assert.equal(missing.installed, false)
+    assert.equal(missing.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+    assert.equal(missing.requirements[0].modId, '138821')
+    assert.equal(missing.requirements[0].openModDetailDialog, false)
+
+    await assert.rejects(
+      () => req.assertInstalledForInstructions(dllInstructions),
+      (err) => (
+        err?.code === 'EXTENSION_REQUIRED_MODS_MISSING'
+        && err?.result?.code === 'EXTENSION_REQUIRED_MODS_MISSING'
+        && err?.result?.requirements?.[0]?.modId === '138821'
+        && err?.result?.requirements?.[0]?.openModDetailDialog === false
+      ),
+    )
+
+    // Once f4se_loader.exe exists, both getRequiredMods and assertInstalledForInstructions succeed
+    await fs.writeFile(path.join(dir, 'f4se_loader.exe'), 'loader')
+    const installed = await req.getRequiredMods()
+    assert.equal(installed.installed, true)
+    assert.deepEqual(installed.requirements, [])
+    await req.assertInstalledForInstructions(dllInstructions)
+
+    // Unconfigured profile (e.g. Skyrim SE without requirementModId) never throws
+    const noReq = createScriptExtenderRequirementSupport(SKYRIM_SE_PROFILE, createBethesdaModTypeIds(SKYRIM_SE_PROFILE.steamAppId), async () => dir)
+    assert.equal(noReq.requirementConfigured, false)
+    assert.deepEqual(noReq.getLocalModFeatures(), [])
+    await noReq.assertInstalledForInstructions([{ type: 'copy', destination: 'Data/SKSE/Plugins/Foo.dll' }])
+  } finally {
     await fs.rm(dir, { recursive: true, force: true })
   }
 })

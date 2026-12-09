@@ -60,6 +60,7 @@ export const FALLOUT4_PROFILE: BethesdaGameProfile = {
     dataFolder: 'F4SE',
     fomodTag: 'f4se',
     website: 'https://f4se.silverlock.org/',
+    requirementModId: '138821',
   },
   extraStopFolders: ['vis', 'previs', 'lodsettings', 'materials', 'f4se', 'mcm'],
   ignoreConflictFilenames: ['PersistantSubgraphInfoAndOffsetData.txt'],

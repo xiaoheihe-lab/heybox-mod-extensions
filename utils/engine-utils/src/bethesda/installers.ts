@@ -1003,8 +1003,12 @@ export function registerBethesdaInstallers(
   profile: BethesdaGameProfile,
   modTypes: BethesdaModTypeIds,
   resolveGamePath: () => Promise<string | undefined>,
+  options?: {
+    guardInstructions?: (instructions: ReadonlyArray<{ type?: string; destination?: string }>) => Promise<void>
+  },
 ): void {
   const isTargetGame = (gameId: number | string) => Number(gameId) === profile.steamAppId
+  const guardInstructions = options?.guardInstructions
 
   // 1. FOMOD Installer (priority 10)
   registerFomodInstaller(runtime, {
@@ -1021,7 +1025,11 @@ export function registerBethesdaInstallers(
     transformInstructions: async (instructions) => {
       const gamePath = await resolveGamePath()
       const myGamesDir = await resolveMyGamesDir(profile, gamePath)
-      return transformBethesdaFomodInstructions(instructions, profile, myGamesDir) as Array<Record<string, unknown>>
+      const transformed = transformBethesdaFomodInstructions(instructions, profile, myGamesDir) as Array<Record<string, unknown>>
+      if (guardInstructions) {
+        await guardInstructions(transformed as ReadonlyArray<{ type?: string; destination?: string }>)
+      }
+      return transformed
     },
   })
 
@@ -1032,6 +1040,7 @@ export function registerBethesdaInstallers(
     name: string,
     predicate: (files: string[]) => boolean,
     install: (files: string[]) => Promise<BethesdaInstallerResult> | BethesdaInstallerResult,
+    installerOptions?: { skipGuard?: boolean },
   ) => {
     runtime.registerModType(
       typeId,
@@ -1048,11 +1057,17 @@ export function registerBethesdaInstallers(
         supported: isTargetGame(gameId) && predicate(files),
         requiredFiles: [],
       }),
-      async (files) => install(files),
+      async (files) => {
+        const result = await install(files)
+        if (!installerOptions?.skipGuard && guardInstructions) {
+          await guardInstructions(result.instructions)
+        }
+        return result
+      },
     )
   }
 
-  // 2. Script Extender (priority 20)
+  // 2. Script Extender (priority 20) — never guarded against itself
   registerTypedInstaller(
     modTypes.scriptExtender,
     900,
@@ -1063,6 +1078,7 @@ export function registerBethesdaInstallers(
       instructions: buildScriptExtenderInstructions(files, profile),
       modTypeId: modTypes.scriptExtender,
     }),
+    { skipGuard: true },
   )
 
   // 3. ENB / ReShade (priority 30)

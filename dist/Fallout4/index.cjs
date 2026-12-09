@@ -1383,6 +1383,9 @@ function registerFomodInstaller(contextValue, options) {
       const instructions = options.transformInstructions ? await options.transformInstructions(result.instructions, { archiveFiles: files, stagingPath, packageRoot: located.root }) : result.instructions;
       return { instructions, modTypeId: options.typeId };
     } catch (error) {
+      if (error?.code === "EXTENSION_REQUIRED_MODS_MISSING" || error?.result?.code === "EXTENSION_REQUIRED_MODS_MISSING") {
+        throw error;
+      }
       throw asFomodError(error);
     }
   });
@@ -2842,8 +2845,9 @@ async function chooseDataRootVariant(runtime, profile, candidates) {
     return candidates[0];
   }
 }
-function registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath) {
+function registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath, options) {
   const isTargetGame = (gameId) => Number(gameId) === profile.steamAppId;
+  const guardInstructions = options?.guardInstructions;
   registerFomodInstaller(runtime, {
     gameId: profile.steamAppId,
     typeId: modTypes.fomod,
@@ -2856,20 +2860,30 @@ function registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath)
     transformInstructions: async (instructions) => {
       const gamePath = await resolveGamePath();
       const myGamesDir = await resolveMyGamesDir(profile, gamePath);
-      return transformBethesdaFomodInstructions(instructions, profile, myGamesDir);
+      const transformed = transformBethesdaFomodInstructions(instructions, profile, myGamesDir);
+      if (guardInstructions) {
+        await guardInstructions(transformed);
+      }
+      return transformed;
     }
   });
-  const registerTypedInstaller = (typeId, modTypePriority, installerPriority, name, predicate, install) => {
+  const registerTypedInstaller = (typeId, modTypePriority, installerPriority, name, predicate, install, installerOptions) => {
     runtime.registerModType(typeId, modTypePriority, isTargetGame, () => "{gamePath}", () => false, { name });
     runtime.registerInstaller(typeId, installerPriority, (files, gameId) => ({
       supported: isTargetGame(gameId) && predicate(files),
       requiredFiles: []
-    }), async (files) => install(files));
+    }), async (files) => {
+      const result = await install(files);
+      if (!installerOptions?.skipGuard && guardInstructions) {
+        await guardInstructions(result.instructions);
+      }
+      return result;
+    });
   };
   registerTypedInstaller(modTypes.scriptExtender, 900, 20, `${profile.scriptExtender.shortName} Script Extender`, (files) => isScriptExtenderArchive(files, profile), (files) => ({
     instructions: buildScriptExtenderInstructions(files, profile),
     modTypeId: modTypes.scriptExtender
-  }));
+  }), { skipGuard: true });
   registerTypedInstaller(modTypes.enb, 850, 30, `${profile.shortName} ENB / ReShade`, (files) => isEnbArchive(files), (files) => ({
     instructions: buildEnbInstructions(files, profile),
     modTypeId: modTypes.enb
@@ -3204,8 +3218,94 @@ function registerBethesdaLoadOrder(runtime, profile, modTypes, resolveGamePath) 
   return { syncFromDisk };
 }
 
-// ../../utils/engine-utils/dist/bethesda/tools.js
+// ../../utils/engine-utils/dist/bethesda/requirements.js
 var import_node_path9 = __toESM(require("node:path"), 1);
+var BETHESDA_REQUIRED_MODS_CODE = "EXTENSION_REQUIRED_MODS_MISSING";
+function escapeRegExp(text2) {
+  return text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function needsScriptExtender(instructions, profile) {
+  const xseDir = escapeRegExp(profile.scriptExtender.dataFolder);
+  const dllPattern = new RegExp(`(?:^|/)data/${xseDir}/plugins/.+\\.dll$`, "i");
+  return instructions.some((inst) => {
+    if (inst?.type !== "copy" && inst?.type !== "generatefile")
+      return false;
+    const dest = normalizeSlash(String(inst.destination || ""));
+    return dllPattern.test(dest);
+  });
+}
+function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePath) {
+  const rawModId = String(profile.scriptExtender.requirementModId || "").trim();
+  const requirementConfigured = /^[1-9]\d*$/.test(rawModId) && Number.isSafeInteger(Number(rawModId));
+  const getRequirementItems = () => requirementConfigured ? [{
+    key: profile.scriptExtender.id,
+    name: profile.scriptExtender.name,
+    modId: rawModId,
+    mod_id: rawModId,
+    modType: modTypes.scriptExtender,
+    openModDetailDialog: profile.scriptExtender.openModDetailDialog === true,
+    requirement: "enabled"
+  }] : [];
+  const getStatus = async (gamePath) => {
+    const resolvedGamePath = String(gamePath || await resolveGamePath() || "");
+    const loaderPath = resolvedGamePath ? import_node_path9.default.join(resolvedGamePath, profile.scriptExtender.loaderExe) : "";
+    const installed = Boolean(loaderPath) && await isRegularFile(loaderPath);
+    return {
+      installed,
+      gamePath: resolvedGamePath,
+      loaderPath,
+      requirementConfigured,
+      requirements: installed ? [] : getRequirementItems()
+    };
+  };
+  const getRequiredMods = async (gamePath) => {
+    const status = await getStatus(gamePath);
+    if (status.installed || !requirementConfigured)
+      return status;
+    return {
+      ...status,
+      code: BETHESDA_REQUIRED_MODS_CODE,
+      requirement: {
+        code: BETHESDA_REQUIRED_MODS_CODE,
+        gameId: profile.steamAppId,
+        gamePath: status.gamePath,
+        requirements: status.requirements
+      }
+    };
+  };
+  const assertInstalledForInstructions = async (instructions) => {
+    if (!requirementConfigured || !needsScriptExtender(instructions, profile))
+      return;
+    const status = await getStatus();
+    if (status.installed)
+      return;
+    throw Object.assign(new Error(`\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 ${profile.scriptExtender.name}\uFF0C\u518D\u542F\u7528\u5305\u542B ${profile.scriptExtender.shortName} DLL \u63D2\u4EF6\u7684 Mod\u3002`), {
+      code: BETHESDA_REQUIRED_MODS_CODE,
+      result: {
+        code: BETHESDA_REQUIRED_MODS_CODE,
+        gameId: profile.steamAppId,
+        gamePath: status.gamePath,
+        requirements: status.requirements
+      }
+    });
+  };
+  const getLocalModFeatures = () => getRequirementItems().map((item) => ({
+    modId: Number(item.modId),
+    marked: true,
+    mark: { type: "prerequisite", label: "\u524D\u7F6E\u6846\u67B6" }
+  }));
+  return {
+    requirementConfigured,
+    getRequirementItems,
+    getStatus,
+    getRequiredMods,
+    assertInstalledForInstructions,
+    getLocalModFeatures
+  };
+}
+
+// ../../utils/engine-utils/dist/bethesda/tools.js
+var import_node_path10 = __toESM(require("node:path"), 1);
 var BETHESDA_ENABLE_ARCHIVE_INVALIDATION_ACTION = "enableBethesdaArchiveInvalidation";
 function modHasPathMatching(mod, pattern) {
   const deployed = mod.deployedPaths;
@@ -3241,7 +3341,7 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
     id: xse.id,
     title: `${xse.shortName} \u542F\u52A8\u6E38\u620F`,
     executable: async (context) => {
-      const loaderPath = import_node_path9.default.join(context.gamePath, xse.loaderExe);
+      const loaderPath = import_node_path10.default.join(context.gamePath, xse.loaderExe);
       if (!await isRegularFile(loaderPath)) {
         throw new Error(`\u672A\u68C0\u6D4B\u5230 ${xse.loaderExe}\uFF0C\u8BF7\u5148\u5B89\u88C5 ${xse.name}\uFF08${xse.website}\uFF09`);
       }
@@ -3251,10 +3351,10 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
       };
     },
     status: async (context) => {
-      const loaderPath = import_node_path9.default.join(context.gamePath, xse.loaderExe);
+      const loaderPath = import_node_path10.default.join(context.gamePath, xse.loaderExe);
       const [installed, gameVersion, extenderVersion, dlls, archiveStatus] = await Promise.all([
         isRegularFile(loaderPath),
-        readPeFileVersion(import_node_path9.default.join(context.gamePath, profile.executable)),
+        readPeFileVersion(import_node_path10.default.join(context.gamePath, profile.executable)),
         readInstalledScriptExtenderVersion(context.gamePath, xse.loaderExe),
         detectInstalledScriptExtenderDlls(context.gamePath, xse.dllPrefix),
         getArchiveInvalidationStatus(profile, context.gamePath)
@@ -3318,7 +3418,7 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
         }
         return {
           path: found,
-          cwd: import_node_path9.default.dirname(found)
+          cwd: import_node_path10.default.dirname(found)
         };
       },
       status: async (context) => {
@@ -3329,7 +3429,7 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
         if (!installed && relevantEnabled) {
           warnings.push(`\u68C0\u6D4B\u5230\u76F8\u5173 Mod \u5DF2\u542F\u7528\uFF0C\u5EFA\u8BAE\u5B89\u88C5\u5E76\u8FD0\u884C ${spec.title}`);
         }
-        const summary = installed ? `\u5DF2\u68C0\u6D4B\u5230 ${import_node_path9.default.basename(found)}\uFF1A${spec.description}` : `\u672A\u68C0\u6D4B\u5230 ${spec.title}\uFF08${spec.description}\uFF09`;
+        const summary = installed ? `\u5DF2\u68C0\u6D4B\u5230 ${import_node_path10.default.basename(found)}\uFF1A${spec.description}` : `\u672A\u68C0\u6D4B\u5230 ${spec.title}\uFF08${spec.description}\uFF09`;
         return {
           installed,
           attention: warnings.length > 0,
@@ -3400,6 +3500,8 @@ function registerBethesdaGame(context, profile) {
     cachedGamePath = await discoverBethesdaGamePath(context, profile);
     return cachedGamePath;
   };
+  const scriptExtenderReq = createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePath);
+  const localModFeatures = scriptExtenderReq.getLocalModFeatures();
   context.registerGame({
     id: profile.steamAppId,
     name: profile.name,
@@ -3418,6 +3520,7 @@ function registerBethesdaGame(context, profile) {
     },
     requiredFiles: [profile.executable],
     externalRoots: buildBethesdaExternalRoots(profile),
+    ...localModFeatures.length > 0 ? { localModFeatures } : null,
     environment: {
       SteamAPPId: String(profile.steamAppId)
     },
@@ -3427,8 +3530,13 @@ function registerBethesdaGame(context, profile) {
       customOpenModsPath: "Data"
     }
   });
+  if (scriptExtenderReq.requirementConfigured) {
+    runtime.registerExtensionAction(profile.steamAppId, "getExtensionRequiredMods", () => scriptExtenderReq.getRequiredMods());
+  }
   registerBethesdaIniMergers(runtime, profile, resolveGamePath);
-  registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath);
+  registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath, {
+    guardInstructions: scriptExtenderReq.assertInstalledForInstructions
+  });
   const loadOrderController = registerBethesdaLoadOrder(runtime, profile, modTypes, resolveGamePath);
   registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderController);
   return true;
@@ -3490,7 +3598,8 @@ var FALLOUT4_PROFILE = {
     dllPrefix: "f4se_",
     dataFolder: "F4SE",
     fomodTag: "f4se",
-    website: "https://f4se.silverlock.org/"
+    website: "https://f4se.silverlock.org/",
+    requirementModId: "138821"
   },
   extraStopFolders: ["vis", "previs", "lodsettings", "materials", "f4se", "mcm"],
   ignoreConflictFilenames: ["PersistantSubgraphInfoAndOffsetData.txt"],

@@ -76,14 +76,27 @@ test('Fallout 4 extension registers game, installers, load order, INI merger, an
     assert.equal(state.game.executable(), 'Fallout4.exe')
     assert.equal(state.game.details.nexusGameDomainName, 'fallout4')
     assert.equal(state.game.details.customOpenModsPath, 'Data')
+    assert.deepEqual(state.game.localModFeatures, [
+      { modId: 138821, marked: true, mark: { type: 'prerequisite', label: '前置框架' } },
+    ])
 
-    // Setup configures Fallout4Custom.ini & backdates vanilla BA2
-    await state.game.setup({ gamePath })
+    // Setup configures Fallout4Custom.ini & backdates vanilla BA2 (does NOT block globally for F4SE)
+    const setupRes = await state.game.setup({ gamePath })
+    assert.equal(setupRes, undefined)
     const customIni = await fs.readFile(path.join(dir, 'Docs', 'My Games', 'Fallout4', 'Fallout4Custom.ini'), 'utf8')
     assert.match(customIni, /bInvalidateOlderFiles=1/)
     assert.match(customIni, /sResourceDataDirsFinal=/)
     const ba2Stat = await fs.stat(path.join(gamePath, 'Data', 'Fallout4 - Textures1.ba2'))
     assert.ok(ba2Stat.mtimeMs <= new Date(2008, 10, 2).getTime())
+
+    // getExtensionRequiredMods exposes F4SE (modId: 138821) when loader is absent
+    const reqAction = state.actions.get('getExtensionRequiredMods')
+    assert.ok(reqAction)
+    const missingReq = await reqAction()
+    assert.equal(missingReq.installed, false)
+    assert.equal(missingReq.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+    assert.equal(missingReq.requirements[0].modId, '138821')
+    assert.equal(missingReq.requirements[0].openModDetailDialog, false)
 
     // Installers route F4SE, Buffout/Preloader, and Data mod with PersistantSubgraphInfoAndOffsetData.txt
     const matchAndInstall = async (files) => {
@@ -119,6 +132,21 @@ test('Fallout 4 extension registers game, installers, load order, INI merger, an
       dataRes.instructions.find((i) => i.destination.endsWith('PersistantSubgraphInfoAndOffsetData.txt'))?.conflictPolicy,
       'overwrite',
     )
+
+    // F4SE DLL plugin archive is guarded when f4se_loader.exe is absent, then succeeds once installed
+    await assert.rejects(
+      () => matchAndInstall(['Plugins/HighFPSPhysicsFix.dll', 'Plugins/HighFPSPhysicsFix.ini']),
+      (err) => err?.code === 'EXTENSION_REQUIRED_MODS_MISSING' && err?.result?.requirements?.[0]?.modId === '138821',
+    )
+    await fs.writeFile(path.join(gamePath, 'f4se_loader.exe'), 'loader')
+    assert.equal((await reqAction()).installed, true)
+    const xsePluginRes = await matchAndInstall(['Plugins/HighFPSPhysicsFix.dll', 'Plugins/HighFPSPhysicsFix.ini'])
+    assert.equal(xsePluginRes.modTypeId, '377160-xse-plugin')
+    assert.deepEqual(xsePluginRes.instructions.map((i) => i.destination), [
+      'Data/F4SE/Plugins/HighFPSPhysicsFix.dll',
+      'Data/F4SE/Plugins/HighFPSPhysicsFix.ini',
+    ])
+    await fs.rm(path.join(gamePath, 'f4se_loader.exe'))
 
     // Load Order & Tools
     const lo = state.loadOrders.get('bethesda-plugins')

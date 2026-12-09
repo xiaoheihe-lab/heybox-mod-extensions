@@ -3,6 +3,7 @@ import { backdateVanillaArchives, ensureBethesdaArchiveInvalidation, registerBet
 import { registerBethesdaInstallers } from './installers.js'
 import { registerBethesdaLoadOrder } from './loadOrder.js'
 import { discoverBethesdaGamePath } from './paths.js'
+import { createScriptExtenderRequirementSupport } from './requirements.js'
 import { registerBethesdaTools } from './tools.js'
 import {
   createBethesdaModTypeIds,
@@ -45,6 +46,9 @@ export function registerBethesdaGame(
     return cachedGamePath
   }
 
+  const scriptExtenderReq = createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePath)
+  const localModFeatures = scriptExtenderReq.getLocalModFeatures()
+
   context.registerGame({
     id: profile.steamAppId,
     name: profile.name,
@@ -63,6 +67,7 @@ export function registerBethesdaGame(
     },
     requiredFiles: [profile.executable],
     externalRoots: buildBethesdaExternalRoots(profile),
+    ...(localModFeatures.length > 0 ? { localModFeatures } : null),
     environment: {
       SteamAPPId: String(profile.steamAppId),
     },
@@ -73,8 +78,16 @@ export function registerBethesdaGame(
     },
   } as Parameters<IExtensionContext['registerGame']>[0])
 
+  if (scriptExtenderReq.requirementConfigured) {
+    runtime.registerExtensionAction(profile.steamAppId, 'getExtensionRequiredMods', () => (
+      scriptExtenderReq.getRequiredMods()
+    ))
+  }
+
   registerBethesdaIniMergers(runtime, profile, resolveGamePath)
-  registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath)
+  registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath, {
+    guardInstructions: scriptExtenderReq.assertInstalledForInstructions,
+  })
   const loadOrderController = registerBethesdaLoadOrder(runtime, profile, modTypes, resolveGamePath)
   registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderController)
 
@@ -90,4 +103,5 @@ export * from './ini.js'
 export * from './plugins.js'
 export * from './loadOrder.js'
 export * from './installers.js'
+export * from './requirements.js'
 export * from './tools.js'

@@ -22,6 +22,10 @@ export interface BethesdaScriptExtenderSpec {
     dataFolder: string;
     fomodTag: 'f4se' | 'skse' | 'fose';
     website: string;
+    /** Optional Heybox platform modId for one-click prerequisite installation when a Mod deploys xSE DLL plugins. */
+    requirementModId?: string;
+    /** Whether to open the mod detail dialog instead of auto-installing the main file (default false). */
+    openModDetailDialog?: boolean;
 }
 export interface BethesdaExternalToolSpec {
     id: string;

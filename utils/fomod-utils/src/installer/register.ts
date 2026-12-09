@@ -106,6 +106,12 @@ export function registerFomodInstaller(contextValue: IExtensionContext, options:
         : result.instructions
       return { instructions, modTypeId: options.typeId }
     } catch (error) {
+      if (
+        (error as { code?: unknown; result?: { code?: unknown } })?.code === 'EXTENSION_REQUIRED_MODS_MISSING'
+        || (error as { result?: { code?: unknown } })?.result?.code === 'EXTENSION_REQUIRED_MODS_MISSING'
+      ) {
+        throw error
+      }
       throw asFomodError(error)
     }
   })

@@ -840,8 +840,9 @@ async function chooseDataRootVariant(runtime, profile, candidates) {
         return candidates[0];
     }
 }
-export function registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath) {
+export function registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath, options) {
     const isTargetGame = (gameId) => Number(gameId) === profile.steamAppId;
+    const guardInstructions = options?.guardInstructions;
     // 1. FOMOD Installer (priority 10)
     registerFomodInstaller(runtime, {
         gameId: profile.steamAppId,
@@ -855,21 +856,31 @@ export function registerBethesdaInstallers(runtime, profile, modTypes, resolveGa
         transformInstructions: async (instructions) => {
             const gamePath = await resolveGamePath();
             const myGamesDir = await resolveMyGamesDir(profile, gamePath);
-            return transformBethesdaFomodInstructions(instructions, profile, myGamesDir);
+            const transformed = transformBethesdaFomodInstructions(instructions, profile, myGamesDir);
+            if (guardInstructions) {
+                await guardInstructions(transformed);
+            }
+            return transformed;
         },
     });
-    const registerTypedInstaller = (typeId, modTypePriority, installerPriority, name, predicate, install) => {
+    const registerTypedInstaller = (typeId, modTypePriority, installerPriority, name, predicate, install, installerOptions) => {
         runtime.registerModType(typeId, modTypePriority, isTargetGame, () => '{gamePath}', () => false, { name });
         runtime.registerInstaller(typeId, installerPriority, (files, gameId) => ({
             supported: isTargetGame(gameId) && predicate(files),
             requiredFiles: [],
-        }), async (files) => install(files));
+        }), async (files) => {
+            const result = await install(files);
+            if (!installerOptions?.skipGuard && guardInstructions) {
+                await guardInstructions(result.instructions);
+            }
+            return result;
+        });
     };
-    // 2. Script Extender (priority 20)
+    // 2. Script Extender (priority 20) — never guarded against itself
     registerTypedInstaller(modTypes.scriptExtender, 900, 20, `${profile.scriptExtender.shortName} Script Extender`, (files) => isScriptExtenderArchive(files, profile), (files) => ({
         instructions: buildScriptExtenderInstructions(files, profile),
         modTypeId: modTypes.scriptExtender,
-    }));
+    }), { skipGuard: true });
     // 3. ENB / ReShade (priority 30)
     registerTypedInstaller(modTypes.enb, 850, 30, `${profile.shortName} ENB / ReShade`, (files) => isEnbArchive(files), (files) => ({
         instructions: buildEnbInstructions(files, profile),
