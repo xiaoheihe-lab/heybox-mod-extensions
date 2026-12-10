@@ -9,7 +9,7 @@ function createMockContext(opts = {}) {
   const existingFiles = new Set(opts.existingFiles || ['Mewgenics.exe'])
   const existingDirs = new Set(opts.existingDirs || ['mods'])
   const virtualFiles = new Map(opts.virtualFiles || [])
-  const registered = { installers: [], types: [], merges: [], tools: [], game: null }
+  const registered = { installers: [], types: [], merges: [], tools: [], actions: new Map(), game: null }
 
   const toRel = target => {
     const normalized = String(target || '').replace(/\\/g, '/').replace(/\/+$/, '')
@@ -77,6 +77,10 @@ function createMockContext(opts = {}) {
     registerModTool: value => {
       registered.tools.push(value)
     },
+    registerExtensionAction: (gameId, actionName, callback) => {
+      assert.equal(gameId, adapter.GAME_ID)
+      registered.actions.set(actionName, callback)
+    },
   }
 
   adapter.default(context)
@@ -92,6 +96,18 @@ test('registers Mewgenics game spec, mod types, installers, and launch tool with
   assert.equal(registered.game.environment.SteamAPPId, '686060')
   assert.equal(await registered.game.queryPath(), '/steam/game')
   assert.equal(registered.merges.length, 0)
+  assert.equal(adapter.MEWJECTOR_REQUIRED_MOD_ID, 138954)
+  assert.deepEqual(registered.game.localModFeatures, [
+    {
+      modId: 138954,
+      pinned: true,
+      marked: true,
+      mark: { type: 'prerequisite', label: '前置加载器' },
+    },
+  ])
+  assert.equal(typeof registered.game.setup, 'function')
+  assert.equal(registered.actions.has('getExtensionRequiredMods'), true)
+  assert.equal(registered.actions.has('getMewjectorStatus'), true)
 
   const loaderType = registered.types.find(t => t[0] === adapter.LOADER_TYPE_ID)
   const resourceType = registered.types.find(t => t[0] === adapter.RESOURCE_TYPE_ID)
@@ -107,26 +123,57 @@ test('registers Mewgenics game spec, mod types, installers, and launch tool with
   }
 })
 
-test('installs Mewjector loader (flat and wrapped) into game root with copy-only instructions', () => {
-  const { registered } = createMockContext()
+test('installs Mewjector loader (flat and wrapped) into game root with copy-only instructions', async () => {
+  const { registered, existingFiles } = createMockContext()
   const installLoader = registered.installers.find(i => i[0] === adapter.LOADER_TYPE_ID)[3]
+  const installers = adapter.createInstallers()
+
+  // Missing version.dll triggers Mewjector prerequisite requirement on setup & action
+  const missingSetup = await registered.game.setup({ path: '/steam/game' })
+  assert.equal(missingSetup.installed, false)
+  assert.equal(missingSetup.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+  assert.equal(missingSetup.requirement.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+  assert.equal(missingSetup.requirements.length, 1)
+  assert.equal(missingSetup.requirements[0].modId, '138954')
+  assert.equal(missingSetup.requirements[0].mod_id, '138954')
+  assert.equal(missingSetup.requirements[0].modType, adapter.LOADER_TYPE_ID)
+  assert.equal(missingSetup.requirements[0].requirement, 'enabled')
+
+  const flat = ['version.dll', 'chainloader.ini']
+  assert.equal(installers.testLoader(flat, adapter.GAME_ID).supported, true)
+  assert.equal(installers.testDll(flat, adapter.GAME_ID).supported, false)
+  const flatRes = await installLoader(flat)
+  assert.equal(flatRes.modType, adapter.LOADER_TYPE_ID)
+  assert.deepEqual(
+    flatRes.instructions,
+    [
+      { type: 'copy', source: 'version.dll', destination: 'version.dll' },
+      { type: 'copy', source: 'chainloader.ini', destination: 'chainloader.ini', verification: 'exists' },
+    ],
+  )
 
   const wrapped = ['Mewjector_v3.5/version.dll', 'Mewjector_v3.5/chainloader.ini', 'README.txt']
-  const installers = adapter.createInstallers()
   assert.equal(installers.testLoader(wrapped, adapter.GAME_ID).supported, true)
   assert.equal(installers.testDll(wrapped, adapter.GAME_ID).supported, false)
 
-  const res = installLoader(wrapped)
+  const res = await installLoader(wrapped)
   assert.equal(res.modType, adapter.LOADER_TYPE_ID)
   assert.equal(res.instructions.every(i => i.type === 'copy'), true)
   assert.deepEqual(
     res.instructions.map(i => i.destination),
     ['version.dll', 'chainloader.ini'],
   )
+
+  // Deploying version.dll satisfies the Mewjector prerequisite check
+  existingFiles.add('version.dll')
+  const ready = await registered.actions.get('getExtensionRequiredMods')()
+  assert.equal(ready.installed, true)
+  assert.deepEqual(ready.requirements, [])
+  assert.equal('code' in ready, false)
 })
 
-test('installs real Auto Furniture hybrid archive layout cleanly without shared generatefile manifests', async () => {
-  const { registered } = createMockContext()
+test('installs real Auto Furniture hybrid archive layout cleanly and guards on Mewjector prerequisite', async () => {
+  const { registered, existingFiles } = createMockContext()
   assert.equal(registered.merges.length, 0)
   const installers = adapter.createInstallers()
   const autoFurnitureFiles = [
@@ -149,6 +196,18 @@ test('installs real Auto Furniture hybrid archive layout cleanly without shared 
   assert.equal(installers.testResources(autoFurnitureFiles, adapter.GAME_ID).supported, false)
 
   const installHybrid = registered.installers.find(i => i[0] === adapter.HYBRID_TYPE_ID)[3]
+  await assert.rejects(
+    () => installHybrid(autoFurnitureFiles),
+    error => {
+      assert.equal(error.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+      assert.equal(error.result.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+      assert.equal(error.result.requirements[0].modId, '138954')
+      assert.equal(error.result.requirements[0].modType, adapter.LOADER_TYPE_ID)
+      return true
+    },
+  )
+
+  existingFiles.add('version.dll')
   const res = await installHybrid(autoFurnitureFiles)
   assert.equal(res.modType, adapter.HYBRID_TYPE_ID)
   assert.equal(res.instructions.every(i => i.type === 'copy'), true)
@@ -162,8 +221,8 @@ test('installs real Auto Furniture hybrid archive layout cleanly without shared 
   assert.equal(copied.some(d => d.includes('fomod') || d.includes('vortex_override_instructions')), false)
 })
 
-test('installs pure DLL mods flat to mods/ with copy-only instructions while stripping docs/metadata', async () => {
-  const { registered } = createMockContext()
+test('installs pure DLL mods flat to mods/ with copy-only instructions and guards on Mewjector prerequisite', async () => {
+  const { registered, existingFiles } = createMockContext()
   const installers = adapter.createInstallers()
   const dllFiles = [
     'MewSpeed/MewSpeed.dll',
@@ -177,6 +236,17 @@ test('installs pure DLL mods flat to mods/ with copy-only instructions while str
   assert.equal(installers.testResources(dllFiles, adapter.GAME_ID).supported, false)
 
   const installDll = registered.installers.find(i => i[0] === adapter.DLL_TYPE_ID)[3]
+  await assert.rejects(
+    () => installDll(dllFiles),
+    error => {
+      assert.equal(error.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+      assert.equal(error.result.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+      assert.equal(error.result.requirements[0].modId, '138954')
+      return true
+    },
+  )
+
+  existingFiles.add('version.dll')
   const res = await installDll(dllFiles)
   assert.equal(res.modType, adapter.DLL_TYPE_ID)
   assert.equal(res.instructions.every(i => i.type === 'copy'), true)

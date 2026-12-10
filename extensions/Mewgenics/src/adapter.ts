@@ -17,8 +17,9 @@ export const EXECUTABLE = 'Mewgenics.exe'
 export const MODS_DIR = 'mods'
 export const LOADER_DLL = 'version.dll'
 export const LOADER_CONFIG = 'chainloader.ini'
-/** Optional Heybox mod ID for Mewjector; left undefined until published on Heybox mod hub. */
-export const MEWJECTOR_REQUIRED_MOD_ID: number | undefined = undefined
+/** Heybox mod ID for Mewjector prerequisite loader. */
+export const MEWJECTOR_REQUIRED_MOD_ID = 138954
+const REQUIRED_MODS_CODE = 'EXTENSION_REQUIRED_MODS_MISSING'
 
 export const LOADER_TYPE_ID = `${GAME_ID}-loader`
 export const HYBRID_TYPE_ID = `${GAME_ID}-hybrid`
@@ -67,6 +68,69 @@ export interface ModToolRegistration {
   title: string
   status?: (input: { gamePath: string; mods?: unknown[] }) => Promise<Record<string, unknown>>
   executable: (input: { gamePath: string }) => Promise<{ path: string; cwd?: string; args?: string[] }>
+}
+
+export interface MewjectorRequirement {
+  key: string
+  name: string
+  modId: string
+  mod_id: string
+  modType: string
+  openModDetailDialog: boolean
+  requirement: 'enabled'
+}
+
+export interface MewjectorStatus {
+  installed: boolean
+  gamePath: string
+  requirements: MewjectorRequirement[]
+}
+
+function getMewjectorRequirement(): MewjectorRequirement {
+  const modId = String(MEWJECTOR_REQUIRED_MOD_ID)
+  return {
+    key: `mewgenics-mewjector-${GAME_ID}`,
+    name: 'Mewjector',
+    modId,
+    mod_id: modId,
+    modType: LOADER_TYPE_ID,
+    openModDetailDialog: false,
+    requirement: 'enabled',
+  }
+}
+
+export async function getMewjectorStatus(
+  context: IExtensionContext,
+  gamePath?: string,
+): Promise<MewjectorStatus> {
+  const resolvedGamePath = String(
+    gamePath || (await context.api.util.GameStoreHelper.findByAppId(GAME_ID))?.gamePath || '',
+  )
+  const installed = Boolean(resolvedGamePath)
+    && await isFilePresent(context, context.api.util.path.join(resolvedGamePath, LOADER_DLL))
+  return {
+    installed,
+    gamePath: resolvedGamePath,
+    requirements: installed ? [] : [getMewjectorRequirement()],
+  }
+}
+
+export async function getExtensionRequiredMods(
+  context: IExtensionContext,
+  gamePath?: string,
+) {
+  const status = await getMewjectorStatus(context, gamePath)
+  if (status.installed) return status
+  return {
+    ...status,
+    code: REQUIRED_MODS_CODE,
+    requirement: {
+      code: REQUIRED_MODS_CODE,
+      gameId: GAME_ID,
+      gamePath: status.gamePath,
+      requirements: status.requirements,
+    },
+  }
 }
 
 function fileBasename(filePath: string): string {
@@ -550,6 +614,14 @@ export function createInstallers(context?: IExtensionContext) {
 export function registerMewgenics(context: IExtensionContext): boolean {
   const join = context.api.util.path.join
   const installers = createInstallers(context)
+  let selectedGamePath: string | undefined
+
+  const resolveGamePath = async (explicitPath?: string): Promise<string | undefined> => {
+    if (explicitPath) return explicitPath
+    if (selectedGamePath) return selectedGamePath
+    const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
+    return game?.gamePath
+  }
 
   context.registerGame({
     id: GAME_ID,
@@ -563,7 +635,17 @@ export function registerMewgenics(context: IExtensionContext): boolean {
     modPathIsRelative: true,
     queryPath: async () => {
       const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
+      if (game?.gamePath) {
+        selectedGamePath = game.gamePath
+      }
       return game?.gamePath
+    },
+    setup: async (discovery?: { path?: string; gamePath?: string }) => {
+      const candidate = discovery?.path || discovery?.gamePath || await resolveGamePath()
+      if (candidate) {
+        selectedGamePath = candidate
+      }
+      return getExtensionRequiredMods(context, candidate)
     },
     environment: {
       SteamAPPId: String(GAME_ID),
@@ -574,19 +656,33 @@ export function registerMewgenics(context: IExtensionContext): boolean {
       ignoreConflicts: ['**/readme*', '**/changelog*', '**/license*'],
       ignoreDeploy: ['**/fomod/**', '**/vortex_override_instructions.json'],
     },
-    ...(MEWJECTOR_REQUIRED_MOD_ID !== undefined
-      ? {
-          localModFeatures: [
-            {
-              modId: MEWJECTOR_REQUIRED_MOD_ID,
-              pinned: true,
-              marked: true,
-              mark: { type: 'prerequisite' as const, label: '前置加载器' },
-            },
-          ],
-        }
-      : {}),
+    localModFeatures: [
+      {
+        modId: MEWJECTOR_REQUIRED_MOD_ID,
+        pinned: true,
+        marked: true,
+        mark: { type: 'prerequisite' as const, label: '前置加载器' },
+      },
+    ],
   })
+
+  const guardWithMewjector = (install: InstallerInstall): InstallerInstall => async (files, destination, options) => {
+    const result = await install(files, destination, options)
+    const status = await getMewjectorStatus(context, await resolveGamePath())
+    if (status.installed) return result
+    throw Object.assign(
+      new Error(`请先安装并启用 Mewjector（${LOADER_DLL}），再安装包含 DLL 的《喵喵的结合》模组。`),
+      {
+        code: REQUIRED_MODS_CODE,
+        result: {
+          code: REQUIRED_MODS_CODE,
+          gameId: GAME_ID,
+          gamePath: status.gamePath,
+          requirements: status.requirements,
+        },
+      },
+    )
+  }
 
   const registerTypeAndInstaller = (
     typeId: string,
@@ -627,7 +723,7 @@ export function registerMewgenics(context: IExtensionContext): boolean {
     40,
     `{gamePath}/${MODS_DIR}`,
     installers.testHybrid,
-    installers.installHybrid,
+    guardWithMewjector(installers.installHybrid),
     'Mewgenics 混合型模组 (DLL + 资源)',
   )
   registerTypeAndInstaller(
@@ -636,7 +732,7 @@ export function registerMewgenics(context: IExtensionContext): boolean {
     30,
     `{gamePath}/${MODS_DIR}`,
     installers.testDll,
-    installers.installDll,
+    guardWithMewjector(installers.installDll),
     'Mewgenics DLL 插件模组',
   )
   registerTypeAndInstaller(
@@ -648,6 +744,15 @@ export function registerMewgenics(context: IExtensionContext): boolean {
     installers.installResources,
     'Mewgenics 数据/资源补丁模组',
   )
+
+  if (typeof context.registerExtensionAction === 'function') {
+    context.registerExtensionAction(GAME_ID, 'getMewjectorStatus', async (gamePath?: unknown) =>
+      getMewjectorStatus(context, await resolveGamePath(typeof gamePath === 'string' ? gamePath : undefined)),
+    )
+    context.registerExtensionAction(GAME_ID, 'getExtensionRequiredMods', async (gamePath?: unknown) =>
+      getExtensionRequiredMods(context, await resolveGamePath(typeof gamePath === 'string' ? gamePath : undefined)),
+    )
+  }
 
   const registerModTool = (context as unknown as {
     registerModTool?: (tool: ModToolRegistration) => void
