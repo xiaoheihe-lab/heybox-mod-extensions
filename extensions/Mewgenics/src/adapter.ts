@@ -6,16 +6,9 @@ import type {
   InstallerTest,
 } from 'heybox-mod-api'
 import {
-  DLLS_MANIFEST_NAME,
-  DLLS_MANIFEST_RELPATH,
-  MODPATHS_MANIFEST_NAME,
-  MODPATHS_MANIFEST_RELPATH,
-  mergeDllsFragments,
-  mergeModPathsFragments,
-  parseDllsManifest,
-  parseModPathsManifest,
-  serializeDllsFragment,
-  serializeModPathsFragment,
+  type ModPathEntry,
+  type ScannedMods,
+  naturalCompare,
 } from './manifest'
 
 export const GAME_ID = 686060
@@ -74,12 +67,6 @@ export interface ModToolRegistration {
   title: string
   status?: (input: { gamePath: string; mods?: unknown[] }) => Promise<Record<string, unknown>>
   executable: (input: { gamePath: string }) => Promise<{ path: string; cwd?: string; args?: string[] }>
-}
-
-export interface FileMergeRegistration {
-  id: string
-  test: (targetPath: string, gamePath: string) => boolean
-  merge: (ctx: { files: Array<{ path: string }> }) => Promise<{ data: string }>
 }
 
 function fileBasename(filePath: string): string {
@@ -288,22 +275,6 @@ function buildCopyInstructions(
   })
 }
 
-function hasPrefixModInfo(files: readonly ArchiveFile[], prefix: string): boolean {
-  const target = `${prefix.toLowerCase()}modinfo.gon`
-  return files.some(f => f.path.toLowerCase() === target)
-}
-
-function isTargetRelativeFile(
-  targetPath: string,
-  gamePath: string,
-  relativePath: string,
-  join: (...segments: unknown[]) => string,
-): boolean {
-  const expected = join(gamePath, relativePath).replace(/\\/g, '/').toLowerCase()
-  const actual = String(targetPath || '').replace(/\\/g, '/').toLowerCase()
-  return actual === expected
-}
-
 async function isFilePresent(context: IExtensionContext, filePath: string): Promise<boolean> {
   try {
     return Boolean((await context.api.util.fs.stat(filePath)).isFile)
@@ -312,37 +283,110 @@ async function isFilePresent(context: IExtensionContext, filePath: string): Prom
   }
 }
 
-async function isDirectoryPresent(context: IExtensionContext, dirPath: string): Promise<boolean> {
+async function hasAnyFile(
+  context: IExtensionContext,
+  dirPath: string,
+  maxDepth = 5,
+): Promise<boolean> {
+  if (maxDepth <= 0) return false
+  const join = context.api.util.path.join
+  let entries: string[]
   try {
-    return Boolean((await context.api.util.fs.stat(dirPath)).isDirectory)
+    entries = await context.api.util.fs.readdir(dirPath)
   } catch {
     return false
   }
-}
-
-async function readManagedManifests(
-  context: IExtensionContext,
-  gamePath: string,
-): Promise<{
-  modEntries: ReturnType<typeof parseModPathsManifest>
-  dlls: string[]
-}> {
-  const join = context.api.util.path.join
-  const readSafe = async (rel: string): Promise<string> => {
+  for (const entry of entries) {
+    if (!entry || entry.startsWith('.')) continue
+    const entryPath = join(dirPath, entry)
     try {
-      return String(await context.api.util.fs.readFile(join(gamePath, rel), 'utf8'))
+      const st = await context.api.util.fs.stat(entryPath)
+      if (st.isFile) return true
+      if (st.isDirectory && (await hasAnyFile(context, entryPath, maxDepth - 1))) return true
     } catch {
-      return ''
+      // Ignore unreadable entries
     }
   }
-  const [modRaw, dllRaw] = await Promise.all([
-    readSafe(MODPATHS_MANIFEST_RELPATH),
-    readSafe(DLLS_MANIFEST_RELPATH),
-  ])
-  return {
-    modEntries: parseModPathsManifest(modRaw),
-    dlls: parseDllsManifest(dllRaw),
+  return false
+}
+
+async function hasActiveModPayload(
+  context: IExtensionContext,
+  modDirPath: string,
+): Promise<boolean> {
+  const join = context.api.util.path.join
+  let entries: string[]
+  try {
+    entries = await context.api.util.fs.readdir(modDirPath)
+  } catch {
+    return false
   }
+  for (const entry of entries) {
+    if (!entry || entry.startsWith('.')) continue
+    const entryPath = join(modDirPath, entry)
+    const lower = entry.toLowerCase()
+    try {
+      const st = await context.api.util.fs.stat(entryPath)
+      if (st.isFile) {
+        if (RESOURCE_EXACT_FILES.has(lower) || RESOURCE_EXT_RE.test(lower)) {
+          return true
+        }
+      } else if (st.isDirectory && RESOURCE_DIRS.has(lower)) {
+        if (await hasAnyFile(context, entryPath, 5)) {
+          return true
+        }
+      }
+    } catch {
+      // Ignore unreadable entries
+    }
+  }
+  return false
+}
+
+/** Scans `{gamePath}/mods` directly for active resource mod folders and DLL mods. */
+export async function scanInstalledMods(
+  context: IExtensionContext,
+  gamePath: string,
+): Promise<ScannedMods> {
+  if (!gamePath) {
+    return { modEntries: [], dlls: [] }
+  }
+  const join = context.api.util.path.join
+  const modsDir = join(gamePath, MODS_DIR)
+  let names: string[]
+  try {
+    names = await context.api.util.fs.readdir(modsDir)
+  } catch {
+    return { modEntries: [], dlls: [] }
+  }
+
+  const modEntries: ModPathEntry[] = []
+  const dlls: string[] = []
+
+  for (const name of names) {
+    if (!name || name.startsWith('.')) continue
+    const entryPath = join(modsDir, name)
+    try {
+      const st = await context.api.util.fs.stat(entryPath)
+      if (st.isFile) {
+        const lower = name.toLowerCase()
+        if (lower.endsWith('.dll') && !isExcludedSystemDll(lower)) {
+          dlls.push(name)
+        }
+      } else if (st.isDirectory) {
+        if (await hasActiveModPayload(context, entryPath)) {
+          const hasModInfo = await isFilePresent(context, join(entryPath, 'modinfo.gon'))
+          modEntries.push({ name, hasModInfo })
+        }
+      }
+    } catch {
+      // Ignore unreadable entries
+    }
+  }
+
+  modEntries.sort((a, b) => naturalCompare(a.name, b.name))
+  dlls.sort(naturalCompare)
+  return { modEntries, dlls }
 }
 
 /** Creates the Mewgenics installers and classification helpers. */
@@ -409,7 +453,6 @@ export function createInstallers(context?: IExtensionContext) {
     const dllDirSet = new Set(dllInfo.entryDlls.map(d => parentPrefix(d.path).toLowerCase()))
     const movedSources = new Set<string>()
     const copyEntries: Array<{ source: string; destination: string }> = []
-    const installedDllNames: string[] = []
 
     for (const file of files) {
       const base = fileBasename(file.path)
@@ -419,7 +462,6 @@ export function createInstallers(context?: IExtensionContext) {
       if (isUserModDll(file)) {
         movedSources.add(file.source)
         copyEntries.push({ source: file.source, destination: base })
-        installedDllNames.push(base)
       } else if (dllDirSet.has(dirLower) && /\.(?:ini|toml)$/i.test(baseLower)) {
         movedSources.add(file.source)
         copyEntries.push({ source: file.source, destination: base })
@@ -435,29 +477,8 @@ export function createInstallers(context?: IExtensionContext) {
       })
     }
 
-    const hasModInfo = hasPrefixModInfo(files, resPrefix)
-    const instructions: FinalFileInstruction[] = [
-      ...buildCopyInstructions(copyEntries),
-      {
-        type: 'generatefile',
-        source: '__heybox_mewgenics_modpaths__',
-        destination: MODPATHS_MANIFEST_NAME,
-        data: serializeModPathsFragment([{ name: modFolderName, hasModInfo }]),
-        conflictPolicy: 'overwrite',
-        verification: 'exists',
-      },
-      {
-        type: 'generatefile',
-        source: '__heybox_mewgenics_dlls__',
-        destination: DLLS_MANIFEST_NAME,
-        data: serializeDllsFragment(installedDllNames),
-        conflictPolicy: 'overwrite',
-        verification: 'exists',
-      },
-    ]
-
     return {
-      instructions,
+      instructions: buildCopyInstructions(copyEntries),
       modType: HYBRID_TYPE_ID,
     }
   }
@@ -472,7 +493,6 @@ export function createInstallers(context?: IExtensionContext) {
       throw new Error('未检测到有效的 Mewgenics DLL 模组结构')
     }
 
-    const installedDllNames: string[] = []
     const copyEntries: Array<{ source: string; destination: string }> = []
     for (const file of files) {
       if (!file.path.startsWith(dllInfo.prefix)) continue
@@ -481,26 +501,11 @@ export function createInstallers(context?: IExtensionContext) {
         const lower = rel.toLowerCase()
         if (isFlatDocFile(rel) || FLAT_DLL_IGNORED_FILES.has(lower)) continue
       }
-      if (isUserModDll(file)) {
-        installedDllNames.push(fileBasename(file.path))
-      }
       copyEntries.push({ source: file.source, destination: rel })
     }
 
-    const instructions: FinalFileInstruction[] = [
-      ...buildCopyInstructions(copyEntries),
-      {
-        type: 'generatefile',
-        source: '__heybox_mewgenics_dlls__',
-        destination: DLLS_MANIFEST_NAME,
-        data: serializeDllsFragment(installedDllNames),
-        conflictPolicy: 'overwrite',
-        verification: 'exists',
-      },
-    ]
-
     return {
-      instructions,
+      instructions: buildCopyInstructions(copyEntries),
       modType: DLL_TYPE_ID,
     }
   }
@@ -523,21 +528,8 @@ export function createInstallers(context?: IExtensionContext) {
         destination: `${modFolderName}/${file.path.slice(resPrefix.length)}`,
       }))
 
-    const hasModInfo = hasPrefixModInfo(files, resPrefix)
-    const instructions: FinalFileInstruction[] = [
-      ...buildCopyInstructions(copyEntries),
-      {
-        type: 'generatefile',
-        source: '__heybox_mewgenics_modpaths__',
-        destination: MODPATHS_MANIFEST_NAME,
-        data: serializeModPathsFragment([{ name: modFolderName, hasModInfo }]),
-        conflictPolicy: 'overwrite',
-        verification: 'exists',
-      },
-    ]
-
     return {
-      instructions,
+      instructions: buildCopyInstructions(copyEntries),
       modType: RESOURCE_TYPE_ID,
     }
   }
@@ -554,7 +546,7 @@ export function createInstallers(context?: IExtensionContext) {
   }
 }
 
-/** Registers Mewgenics game spec, mod types, installers, manifest mergers, and launch tool. */
+/** Registers Mewgenics game spec, mod types, installers, and launch tool. */
 export function registerMewgenics(context: IExtensionContext): boolean {
   const join = context.api.util.path.join
   const installers = createInstallers(context)
@@ -657,36 +649,6 @@ export function registerMewgenics(context: IExtensionContext): boolean {
     'Mewgenics 数据/资源补丁模组',
   )
 
-  const registerFileMerge = (context as unknown as {
-    registerFileMerge?: (registration: FileMergeRegistration) => void
-  }).registerFileMerge
-
-  if (typeof registerFileMerge === 'function') {
-    registerFileMerge({
-      id: `mewgenics-modpaths-${GAME_ID}`,
-      test: (targetPath, gamePath) => isTargetRelativeFile(targetPath, gamePath, MODPATHS_MANIFEST_RELPATH, join),
-      merge: async mergeContext => {
-        const fragments: string[] = []
-        for (const item of mergeContext.files) {
-          fragments.push(String(await context.api.util.fs.readFile(item.path, 'utf8')))
-        }
-        return { data: mergeModPathsFragments(fragments) }
-      },
-    })
-
-    registerFileMerge({
-      id: `mewgenics-dlls-${GAME_ID}`,
-      test: (targetPath, gamePath) => isTargetRelativeFile(targetPath, gamePath, DLLS_MANIFEST_RELPATH, join),
-      merge: async mergeContext => {
-        const fragments: string[] = []
-        for (const item of mergeContext.files) {
-          fragments.push(String(await context.api.util.fs.readFile(item.path, 'utf8')))
-        }
-        return { data: mergeDllsFragments(fragments) }
-      },
-    })
-  }
-
   const registerModTool = (context as unknown as {
     registerModTool?: (tool: ModToolRegistration) => void
   }).registerModTool
@@ -705,10 +667,10 @@ export function registerMewgenics(context: IExtensionContext): boolean {
           }
         }
 
-        const [hasExe, hasLoader, manifests] = await Promise.all([
+        const [hasExe, hasLoader, scanned] = await Promise.all([
           isFilePresent(context, join(gamePath, EXECUTABLE)),
           isFilePresent(context, join(gamePath, LOADER_DLL)),
-          readManagedManifests(context, gamePath),
+          scanInstalledMods(context, gamePath),
         ])
 
         if (!hasExe) {
@@ -719,24 +681,17 @@ export function registerMewgenics(context: IExtensionContext): boolean {
           }
         }
 
-        const existingMods: Array<{ name: string; hasModInfo: boolean }> = []
-        for (const entry of manifests.modEntries) {
-          const dirPath = join(gamePath, MODS_DIR, entry.name)
-          if (!(await isDirectoryPresent(context, dirPath))) continue
-          const hasModInfo = entry.hasModInfo || (await isFilePresent(context, join(dirPath, 'modinfo.gon')))
-          existingMods.push({ name: entry.name, hasModInfo })
-        }
-
-        const missingLoaderForDll = manifests.dlls.length > 0 && !hasLoader
+        const existingMods = scanned.modEntries
+        const missingLoaderForDll = scanned.dlls.length > 0 && !hasLoader
         const missingModInfoCount = existingMods.filter(m => !m.hasModInfo).length
 
         const parts: string[] = []
-        if (existingMods.length === 0 && manifests.dlls.length === 0) {
+        if (existingMods.length === 0 && scanned.dlls.length === 0) {
           parts.push('当前未启用任何受管 Mod，将以原版参数启动')
         } else {
           const segments: string[] = []
           if (existingMods.length > 0) segments.push(`${existingMods.length} 个资源/补丁 Mod (-modpaths)`)
-          if (manifests.dlls.length > 0) segments.push(`${manifests.dlls.length} 个 DLL Mod`)
+          if (scanned.dlls.length > 0) segments.push(`${scanned.dlls.length} 个 DLL Mod`)
           parts.push(`就绪：将加载 ${segments.join('、')}`)
         }
 
@@ -752,7 +707,7 @@ export function registerMewgenics(context: IExtensionContext): boolean {
           message: parts.join('；'),
           outputs: [
             ...existingMods.map(m => ({ name: `${MODS_DIR}/${m.name}`, missing: false })),
-            ...manifests.dlls.map(dll => ({ name: `${MODS_DIR}/${dll}`, missing: !hasLoader })),
+            ...scanned.dlls.map(dll => ({ name: `${MODS_DIR}/${dll}`, missing: !hasLoader })),
           ],
         }
       },
@@ -762,23 +717,16 @@ export function registerMewgenics(context: IExtensionContext): boolean {
           throw new Error(`未找到 ${EXECUTABLE}，无法启动游戏。`)
         }
 
-        const [hasLoader, manifests] = await Promise.all([
+        const [hasLoader, scanned] = await Promise.all([
           isFilePresent(context, join(gamePath, LOADER_DLL)),
-          readManagedManifests(context, gamePath),
+          scanInstalledMods(context, gamePath),
         ])
 
-        if (manifests.dlls.length > 0 && !hasLoader) {
-          throw new Error(`已启用 ${manifests.dlls.length} 个 DLL Mod，请先安装并启用 Mewjector（${LOADER_DLL}）后再启动。`)
+        if (scanned.dlls.length > 0 && !hasLoader) {
+          throw new Error(`已启用 ${scanned.dlls.length} 个 DLL Mod，请先安装并启用 Mewjector（${LOADER_DLL}）后再启动。`)
         }
 
-        const activeDirs: string[] = []
-        for (const entry of manifests.modEntries) {
-          const dirPath = join(gamePath, MODS_DIR, entry.name)
-          if (await isDirectoryPresent(context, dirPath)) {
-            activeDirs.push(dirPath)
-          }
-        }
-
+        const activeDirs = scanned.modEntries.map(entry => join(gamePath, MODS_DIR, entry.name))
         const args = activeDirs.length > 0 ? ['-modpaths', ...activeDirs] : []
         return {
           path: join(gamePath, EXECUTABLE),

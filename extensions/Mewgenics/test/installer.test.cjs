@@ -11,6 +11,12 @@ function createMockContext(opts = {}) {
   const virtualFiles = new Map(opts.virtualFiles || [])
   const registered = { installers: [], types: [], merges: [], tools: [], game: null }
 
+  const toRel = target => {
+    const normalized = String(target || '').replace(/\\/g, '/').replace(/\/+$/, '')
+    const rel = path.isAbsolute(normalized) ? path.relative(root, normalized) : normalized
+    return rel === '.' ? '' : rel
+  }
+
   const context = {
     api: {
       util: {
@@ -23,14 +29,33 @@ function createMockContext(opts = {}) {
         },
         fs: {
           stat: async target => {
-            const rel = path.relative(root, target)
+            const rel = toRel(target)
             if (existingFiles.has(rel)) return { isFile: true, isDirectory: false }
             if (existingDirs.has(rel)) return { isFile: false, isDirectory: true }
             throw new Error(`ENOENT: ${target}`)
           },
+          readdir: async target => {
+            const rel = toRel(target)
+            const exists = rel === '' || existingDirs.has(rel)
+            if (!exists) {
+              throw new Error(`ENOENT: ${target}`)
+            }
+            const prefix = rel ? `${rel}/` : ''
+            const children = new Set()
+            for (const entry of [...existingDirs, ...existingFiles]) {
+              if (!entry || entry === rel) continue
+              if (!prefix) {
+                children.add(entry.split('/')[0])
+              } else if (entry.startsWith(prefix)) {
+                const rest = entry.slice(prefix.length)
+                if (rest) children.add(rest.split('/')[0])
+              }
+            }
+            return [...children]
+          },
           readFile: async target => {
             if (virtualFiles.has(target)) return virtualFiles.get(target)
-            const rel = path.relative(root, target)
+            const rel = toRel(target)
             if (virtualFiles.has(rel)) return virtualFiles.get(rel)
             throw new Error(`ENOENT: ${target}`)
           },
@@ -58,7 +83,7 @@ function createMockContext(opts = {}) {
   return { context, registered, root, existingFiles, existingDirs, virtualFiles }
 }
 
-test('registers Mewgenics game spec, mod types, installers, mergers, and launch tool', async () => {
+test('registers Mewgenics game spec, mod types, installers, and launch tool without file merges', async () => {
   const { registered } = createMockContext()
   assert.equal(registered.game.id, 686060)
   assert.equal(registered.game.name, 'Mewgenics')
@@ -66,6 +91,7 @@ test('registers Mewgenics game spec, mod types, installers, mergers, and launch 
   assert.equal(registered.game.modPath, 'mods')
   assert.equal(registered.game.environment.SteamAPPId, '686060')
   assert.equal(await registered.game.queryPath(), '/steam/game')
+  assert.equal(registered.merges.length, 0)
 
   const loaderType = registered.types.find(t => t[0] === adapter.LOADER_TYPE_ID)
   const resourceType = registered.types.find(t => t[0] === adapter.RESOURCE_TYPE_ID)
@@ -81,7 +107,7 @@ test('registers Mewgenics game spec, mod types, installers, mergers, and launch 
   }
 })
 
-test('installs Mewjector loader (flat and wrapped) into game root', () => {
+test('installs Mewjector loader (flat and wrapped) into game root with copy-only instructions', () => {
   const { registered } = createMockContext()
   const installLoader = registered.installers.find(i => i[0] === adapter.LOADER_TYPE_ID)[3]
 
@@ -92,14 +118,16 @@ test('installs Mewjector loader (flat and wrapped) into game root', () => {
 
   const res = installLoader(wrapped)
   assert.equal(res.modType, adapter.LOADER_TYPE_ID)
+  assert.equal(res.instructions.every(i => i.type === 'copy'), true)
   assert.deepEqual(
     res.instructions.map(i => i.destination),
     ['version.dll', 'chainloader.ini'],
   )
 })
 
-test('installs real Auto Furniture hybrid archive layout cleanly', async () => {
+test('installs real Auto Furniture hybrid archive layout cleanly without shared generatefile manifests', async () => {
   const { registered } = createMockContext()
+  assert.equal(registered.merges.length, 0)
   const installers = adapter.createInstallers()
   const autoFurnitureFiles = [
     'AutoFurniture/AutoFurniture.dll',
@@ -123,23 +151,18 @@ test('installs real Auto Furniture hybrid archive layout cleanly', async () => {
   const installHybrid = registered.installers.find(i => i[0] === adapter.HYBRID_TYPE_ID)[3]
   const res = await installHybrid(autoFurnitureFiles)
   assert.equal(res.modType, adapter.HYBRID_TYPE_ID)
+  assert.equal(res.instructions.every(i => i.type === 'copy'), true)
 
-  const copied = res.instructions.filter(i => i.type === 'copy').map(i => i.destination)
+  const copied = res.instructions.map(i => i.destination)
   assert.ok(copied.includes('AutoFurniture.dll'))
   assert.ok(copied.includes('AutoFurniture/swfs/auto_furniture.swf'))
   assert.ok(copied.includes('AutoFurniture/swfs/swflist.gon.append'))
   assert.ok(copied.includes('AutoFurniture/data/text/combined.csv.append'))
   assert.ok(copied.includes('AutoFurniture/description.json'))
   assert.equal(copied.some(d => d.includes('fomod') || d.includes('vortex_override_instructions')), false)
-
-  const modpathsGen = res.instructions.find(i => i.type === 'generatefile' && i.destination === adapter.MODPATHS_MANIFEST_NAME)
-  const dllsGen = res.instructions.find(i => i.type === 'generatefile' && i.destination === adapter.DLLS_MANIFEST_NAME)
-  assert.ok(modpathsGen && dllsGen)
-  assert.deepEqual(adapter.parseModPathsManifest(modpathsGen.data), [{ name: 'AutoFurniture', hasModInfo: false }])
-  assert.deepEqual(adapter.parseDllsManifest(dllsGen.data), ['AutoFurniture.dll'])
 })
 
-test('installs pure DLL mods flat to mods/ while stripping colliding docs/metadata', async () => {
+test('installs pure DLL mods flat to mods/ with copy-only instructions while stripping docs/metadata', async () => {
   const { registered } = createMockContext()
   const installers = adapter.createInstallers()
   const dllFiles = [
@@ -156,14 +179,11 @@ test('installs pure DLL mods flat to mods/ while stripping colliding docs/metada
   const installDll = registered.installers.find(i => i[0] === adapter.DLL_TYPE_ID)[3]
   const res = await installDll(dllFiles)
   assert.equal(res.modType, adapter.DLL_TYPE_ID)
-  const copied = res.instructions.filter(i => i.type === 'copy').map(i => i.destination)
-  assert.deepEqual(copied, ['MewSpeed.dll', 'MewSpeed.ini'])
-
-  const dllsGen = res.instructions.find(i => i.type === 'generatefile' && i.destination === adapter.DLLS_MANIFEST_NAME)
-  assert.deepEqual(adapter.parseDllsManifest(dllsGen.data), ['MewSpeed.dll'])
+  assert.equal(res.instructions.every(i => i.type === 'copy'), true)
+  assert.deepEqual(res.instructions.map(i => i.destination), ['MewSpeed.dll', 'MewSpeed.ini'])
 })
 
-test('installs pure resource mods (Chinese names, nested wrappers, loose root) and rejects multi-mod packs & unsafe paths', async () => {
+test('installs pure resource mods (Chinese names, nested wrappers, loose root) with copy-only instructions and rejects multi-mod packs', async () => {
   const mock = createMockContext({
     virtualFiles: [['/pool/desc.json', JSON.stringify({ title: 'Loose Patch: Test/Name' })]],
   })
@@ -177,8 +197,9 @@ test('installs pure resource mods (Chinese names, nested wrappers, loose root) a
   ]
   assert.equal(installers.testResources(cnFiles, adapter.GAME_ID).supported, true)
   const cnRes = await installResources(cnFiles)
+  assert.equal(cnRes.instructions.every(i => i.type === 'copy'), true)
   assert.deepEqual(
-    cnRes.instructions.filter(i => i.type === 'copy').map(i => i.destination),
+    cnRes.instructions.map(i => i.destination),
     [
       '3npc类-捐献猫需求低到1 仓库给20格解锁tinker全部功能/description.json',
       '3npc类-捐献猫需求低到1 仓库给20格解锁tinker全部功能/data/npc_favor_unlocks.gon.patch',
@@ -192,20 +213,20 @@ test('installs pure resource mods (Chinese names, nested wrappers, loose root) a
     'Outer/readme.txt',
   ]
   const wrappedRes = await installResources(wrappedFiles)
+  assert.equal(wrappedRes.instructions.every(i => i.type === 'copy'), true)
   assert.deepEqual(
-    wrappedRes.instructions.filter(i => i.type === 'copy').map(i => i.destination),
+    wrappedRes.instructions.map(i => i.destination),
     ['EasyNPC/modinfo.gon', 'EasyNPC/data/npc_favor_unlocks.gon.patch'],
   )
-  const wrappedGen = wrappedRes.instructions.find(i => i.type === 'generatefile')
-  assert.deepEqual(adapter.parseModPathsManifest(wrappedGen.data), [{ name: 'EasyNPC', hasModInfo: true }])
 
   // 3. Loose root archive reading description.json title
   const looseFiles = ['description.json', 'data/abilities.gon.patch']
   const looseRes = await installResources(looseFiles, undefined, {
     sourcePathByFile: { 'description.json': '/pool/desc.json' },
   })
+  assert.equal(looseRes.instructions.every(i => i.type === 'copy'), true)
   assert.deepEqual(
-    looseRes.instructions.filter(i => i.type === 'copy').map(i => i.destination),
+    looseRes.instructions.map(i => i.destination),
     ['Loose Patch Test Name/description.json', 'Loose Patch Test Name/data/abilities.gon.patch'],
   )
 
@@ -225,49 +246,44 @@ test('installs pure resource mods (Chinese names, nested wrappers, loose root) a
   assert.equal(installers.testLoader(['Mewgenics.exe', 'version.dll'], adapter.GAME_ID).supported, false)
 })
 
-test('merges manifests with natural Chinese numeric order and drives launch tool status/args', async () => {
-  const frag1 = adapter.serializeModPathsFragment([{ name: '10家具类-翻倍家具正面效果', hasModInfo: false }])
-  const frag2 = adapter.serializeModPathsFragment([
-    { name: '3npc类-捐献猫需求低到1', hasModInfo: true },
-    { name: 'AutoFurniture', hasModInfo: false },
-  ])
-  const frag3 = adapter.serializeModPathsFragment([{ name: '3npc类-捐献猫需求低到1', hasModInfo: false }])
+test('scans mods directory in natural Chinese numeric order, skips disabled/hidden leftovers, and drives launch tool', async () => {
+  const mock = createMockContext({
+    existingFiles: [
+      'Mewgenics.exe',
+      'mods/.heybox-mewgenics-modpaths.json',
+      'mods/.hidden_mod/data/secret.gon.patch',
+      'mods/AutoFurniture.dll',
+      'mods/steam_api64.dll',
+      'mods/3npc类-捐献猫需求低到1/modinfo.gon',
+      'mods/3npc类-捐献猫需求低到1/data/npc_favor_unlocks.gon.patch',
+      'mods/10家具类-翻倍家具正面效果/data/furniture_effects.gon.patch',
+      'mods/AutoFurniture/swfs/auto_furniture.swf',
+      'mods/empty_docs/README.md',
+    ],
+    existingDirs: [
+      'mods',
+      'mods/.hidden_mod',
+      'mods/.hidden_mod/data',
+      'mods/3npc类-捐献猫需求低到1',
+      'mods/3npc类-捐献猫需求低到1/data',
+      'mods/10家具类-翻倍家具正面效果',
+      'mods/10家具类-翻倍家具正面效果/data',
+      'mods/AutoFurniture',
+      'mods/AutoFurniture/swfs',
+      'mods/disabled_mod',
+      'mods/disabled_mod/data',
+      'mods/disabled_mod/data/passives',
+      'mods/empty_docs',
+    ],
+  })
 
-  const mergedModPaths = adapter.mergeModPathsFragments([frag1, frag2, frag3])
-  assert.deepEqual(adapter.parseModPathsManifest(mergedModPaths), [
+  const scanned = await adapter.scanInstalledMods(mock.context, mock.root)
+  assert.deepEqual(scanned.modEntries, [
     { name: '3npc类-捐献猫需求低到1', hasModInfo: true },
     { name: '10家具类-翻倍家具正面效果', hasModInfo: false },
     { name: 'AutoFurniture', hasModInfo: false },
   ])
-
-  const mergedDlls = adapter.mergeDllsFragments([
-    adapter.serializeDllsFragment(['MewSpeed.dll']),
-    adapter.serializeDllsFragment(['AutoFurniture.dll', 'mewspeed.dll']),
-  ])
-  assert.deepEqual(adapter.parseDllsManifest(mergedDlls), ['AutoFurniture.dll', 'MewSpeed.dll'])
-
-  const mock = createMockContext({
-    existingFiles: ['Mewgenics.exe'],
-    existingDirs: [
-      'mods',
-      'mods/3npc类-捐献猫需求低到1',
-      'mods/10家具类-翻倍家具正面效果',
-      'mods/AutoFurniture',
-    ],
-    virtualFiles: [
-      [adapter.MODPATHS_MANIFEST_RELPATH, mergedModPaths],
-      [adapter.DLLS_MANIFEST_RELPATH, mergedDlls],
-      ['/tmp/f1.json', frag1],
-      ['/tmp/f2.json', frag2],
-    ],
-  })
-
-  // Test registered FileMerge hooks
-  const modpathsMerger = mock.registered.merges.find(m => m.id === `mewgenics-modpaths-${adapter.GAME_ID}`)
-  assert.equal(modpathsMerger.test('/steam/game/mods/.heybox-mewgenics-modpaths.json', '/steam/game'), true)
-  assert.equal(modpathsMerger.test('/steam/game/mods/other.json', '/steam/game'), false)
-  const mergedResult = await modpathsMerger.merge({ files: [{ path: '/tmp/f1.json' }, { path: '/tmp/f2.json' }] })
-  assert.equal(adapter.parseModPathsManifest(mergedResult.data)[0].name, '3npc类-捐献猫需求低到1')
+  assert.deepEqual(scanned.dlls, ['AutoFurniture.dll'])
 
   // Launch tool warns & blocks when DLL mods are enabled without version.dll
   const tool = mock.registered.tools.find(t => t.id === adapter.LAUNCH_TOOL_ID)
@@ -293,4 +309,11 @@ test('merges manifests with natural Chinese numeric order and drives launch tool
     '/steam/game/mods/10家具类-翻倍家具正面效果',
     '/steam/game/mods/AutoFurniture',
   ])
+
+  // Adding modinfo.gon to the remaining active mods clears the modinfo.gon hint
+  mock.existingFiles.add('mods/10家具类-翻倍家具正面效果/modinfo.gon')
+  mock.existingFiles.add('mods/AutoFurniture/modinfo.gon')
+  const statusAllModInfo = await tool.status({ gamePath: '/steam/game' })
+  assert.equal(statusAllModInfo.attention, false)
+  assert.doesNotMatch(statusAllModInfo.message, /modinfo\.gon/)
 })
