@@ -17,11 +17,9 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// extensions/Mewgenics/index.ts
+// index.ts
 var index_exports = {};
 __export(index_exports, {
-  DLLS_MANIFEST_NAME: () => DLLS_MANIFEST_NAME,
-  DLLS_MANIFEST_RELPATH: () => DLLS_MANIFEST_RELPATH,
   DLL_TYPE_ID: () => DLL_TYPE_ID,
   EXECUTABLE: () => EXECUTABLE,
   GAME_ID: () => GAME_ID,
@@ -32,116 +30,34 @@ __export(index_exports, {
   LOADER_DLL: () => LOADER_DLL,
   LOADER_TYPE_ID: () => LOADER_TYPE_ID,
   MEWJECTOR_REQUIRED_MOD_ID: () => MEWJECTOR_REQUIRED_MOD_ID,
-  MODPATHS_MANIFEST_NAME: () => MODPATHS_MANIFEST_NAME,
-  MODPATHS_MANIFEST_RELPATH: () => MODPATHS_MANIFEST_RELPATH,
   MODS_DIR: () => MODS_DIR,
   MULTI_MOD_ARCHIVE_ERROR: () => MULTI_MOD_ARCHIVE_ERROR,
   RESOURCE_TYPE_ID: () => RESOURCE_TYPE_ID,
   createInstallers: () => createInstallers,
   default: () => main,
-  mergeDllsFragments: () => mergeDllsFragments,
-  mergeModPathsFragments: () => mergeModPathsFragments,
+  getExtensionRequiredMods: () => getExtensionRequiredMods,
+  getMewjectorStatus: () => getMewjectorStatus,
   naturalCompare: () => naturalCompare,
-  parseDllsManifest: () => parseDllsManifest,
-  parseModPathsManifest: () => parseModPathsManifest,
   registerMewgenics: () => registerMewgenics,
   sanitizeModFolderName: () => sanitizeModFolderName,
-  serializeDllsFragment: () => serializeDllsFragment,
-  serializeModPathsFragment: () => serializeModPathsFragment
+  scanInstalledMods: () => scanInstalledMods
 });
 module.exports = __toCommonJS(index_exports);
 
-// extensions/Mewgenics/src/manifest.ts
-var MODPATHS_MANIFEST_NAME = ".heybox-mewgenics-modpaths.json";
-var DLLS_MANIFEST_NAME = ".heybox-mewgenics-dlls.json";
-var MODPATHS_MANIFEST_RELPATH = `mods/${MODPATHS_MANIFEST_NAME}`;
-var DLLS_MANIFEST_RELPATH = `mods/${DLLS_MANIFEST_NAME}`;
+// src/manifest.ts
 function naturalCompare(a, b) {
   return a.localeCompare(b, "zh-CN", { numeric: true, sensitivity: "base" }) || a.localeCompare(b);
 }
-function isSafeSingleSegment(name) {
-  if (typeof name !== "string" || !name || name === "." || name === "..") return false;
-  return !/[\\/:*?"<>|\u0000-\u001f]/.test(name);
-}
-function serializeModPathsFragment(mods) {
-  const payload = {
-    schemaVersion: 1,
-    mods: mods.filter((entry) => isSafeSingleSegment(entry.name)).map((entry) => ({ name: entry.name, hasModInfo: Boolean(entry.hasModInfo) }))
-  };
-  return `${JSON.stringify(payload, null, 2)}
-`;
-}
-function parseModPathsManifest(raw) {
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed.mods)) return [];
-    const result = [];
-    for (const item of parsed.mods) {
-      if (item && typeof item === "object" && isSafeSingleSegment(item.name)) {
-        result.push({
-          name: item.name,
-          hasModInfo: Boolean(item.hasModInfo)
-        });
-      }
-    }
-    return result;
-  } catch {
-    return [];
-  }
-}
-function mergeModPathsFragments(fragments) {
-  const byKey = /* @__PURE__ */ new Map();
-  for (const raw of fragments) {
-    for (const entry of parseModPathsManifest(raw)) {
-      const key = entry.name.toLowerCase();
-      const existing = byKey.get(key);
-      if (existing) {
-        existing.hasModInfo = existing.hasModInfo || entry.hasModInfo;
-      } else {
-        byKey.set(key, { ...entry });
-      }
-    }
-  }
-  const merged = [...byKey.values()].sort((a, b) => naturalCompare(a.name, b.name));
-  return serializeModPathsFragment(merged);
-}
-function serializeDllsFragment(dlls) {
-  const payload = {
-    schemaVersion: 1,
-    dlls: dlls.filter(isSafeSingleSegment)
-  };
-  return `${JSON.stringify(payload, null, 2)}
-`;
-}
-function parseDllsManifest(raw) {
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed.dlls)) return [];
-    return parsed.dlls.filter(isSafeSingleSegment);
-  } catch {
-    return [];
-  }
-}
-function mergeDllsFragments(fragments) {
-  const byKey = /* @__PURE__ */ new Map();
-  for (const raw of fragments) {
-    for (const dll of parseDllsManifest(raw)) {
-      const key = dll.toLowerCase();
-      if (!byKey.has(key)) byKey.set(key, dll);
-    }
-  }
-  const merged = [...byKey.values()].sort(naturalCompare);
-  return serializeDllsFragment(merged);
-}
 
-// extensions/Mewgenics/src/adapter.ts
+// src/adapter.ts
 var GAME_ID = 686060;
 var GAME_NAME = "Mewgenics";
 var EXECUTABLE = "Mewgenics.exe";
 var MODS_DIR = "mods";
 var LOADER_DLL = "version.dll";
 var LOADER_CONFIG = "chainloader.ini";
-var MEWJECTOR_REQUIRED_MOD_ID = void 0;
+var MEWJECTOR_REQUIRED_MOD_ID = 138954;
+var REQUIRED_MODS_CODE = "EXTENSION_REQUIRED_MODS_MISSING";
 var LOADER_TYPE_ID = `${GAME_ID}-loader`;
 var HYBRID_TYPE_ID = `${GAME_ID}-hybrid`;
 var DLL_TYPE_ID = `${GAME_ID}-dll`;
@@ -175,6 +91,43 @@ var FLAT_DLL_IGNORED_FILES = /* @__PURE__ */ new Set([
   "modinfo.gon"
 ]);
 var WINDOWS_RESERVED_NAMES = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+function getMewjectorRequirement() {
+  const modId = String(MEWJECTOR_REQUIRED_MOD_ID);
+  return {
+    key: `mewgenics-mewjector-${GAME_ID}`,
+    name: "Mewjector",
+    modId,
+    mod_id: modId,
+    modType: LOADER_TYPE_ID,
+    openModDetailDialog: false,
+    requirement: "enabled"
+  };
+}
+async function getMewjectorStatus(context, gamePath) {
+  const resolvedGamePath = String(
+    gamePath || (await context.api.util.GameStoreHelper.findByAppId(GAME_ID))?.gamePath || ""
+  );
+  const installed = Boolean(resolvedGamePath) && await isFilePresent(context, context.api.util.path.join(resolvedGamePath, LOADER_DLL));
+  return {
+    installed,
+    gamePath: resolvedGamePath,
+    requirements: installed ? [] : [getMewjectorRequirement()]
+  };
+}
+async function getExtensionRequiredMods(context, gamePath) {
+  const status = await getMewjectorStatus(context, gamePath);
+  if (status.installed) return status;
+  return {
+    ...status,
+    code: REQUIRED_MODS_CODE,
+    requirement: {
+      code: REQUIRED_MODS_CODE,
+      gameId: GAME_ID,
+      gamePath: status.gamePath,
+      requirements: status.requirements
+    }
+  };
+}
 function fileBasename(filePath) {
   return filePath.slice(filePath.lastIndexOf("/") + 1);
 }
@@ -327,15 +280,6 @@ function buildCopyInstructions(entries) {
     return verification ? { type: "copy", source, destination, verification } : { type: "copy", source, destination };
   });
 }
-function hasPrefixModInfo(files, prefix) {
-  const target = `${prefix.toLowerCase()}modinfo.gon`;
-  return files.some((f) => f.path.toLowerCase() === target);
-}
-function isTargetRelativeFile(targetPath, gamePath, relativePath, join) {
-  const expected = join(gamePath, relativePath).replace(/\\/g, "/").toLowerCase();
-  const actual = String(targetPath || "").replace(/\\/g, "/").toLowerCase();
-  return actual === expected;
-}
 async function isFilePresent(context, filePath) {
   try {
     return Boolean((await context.api.util.fs.stat(filePath)).isFile);
@@ -343,30 +287,91 @@ async function isFilePresent(context, filePath) {
     return false;
   }
 }
-async function isDirectoryPresent(context, dirPath) {
+async function hasAnyFile(context, dirPath, maxDepth = 5) {
+  if (maxDepth <= 0) return false;
+  const join = context.api.util.path.join;
+  let entries;
   try {
-    return Boolean((await context.api.util.fs.stat(dirPath)).isDirectory);
+    entries = await context.api.util.fs.readdir(dirPath);
   } catch {
     return false;
   }
-}
-async function readManagedManifests(context, gamePath) {
-  const join = context.api.util.path.join;
-  const readSafe = async (rel) => {
+  for (const entry of entries) {
+    if (!entry || entry.startsWith(".")) continue;
+    const entryPath = join(dirPath, entry);
     try {
-      return String(await context.api.util.fs.readFile(join(gamePath, rel), "utf8"));
+      const st = await context.api.util.fs.stat(entryPath);
+      if (st.isFile) return true;
+      if (st.isDirectory && await hasAnyFile(context, entryPath, maxDepth - 1)) return true;
     } catch {
-      return "";
     }
-  };
-  const [modRaw, dllRaw] = await Promise.all([
-    readSafe(MODPATHS_MANIFEST_RELPATH),
-    readSafe(DLLS_MANIFEST_RELPATH)
-  ]);
-  return {
-    modEntries: parseModPathsManifest(modRaw),
-    dlls: parseDllsManifest(dllRaw)
-  };
+  }
+  return false;
+}
+async function hasActiveModPayload(context, modDirPath) {
+  const join = context.api.util.path.join;
+  let entries;
+  try {
+    entries = await context.api.util.fs.readdir(modDirPath);
+  } catch {
+    return false;
+  }
+  for (const entry of entries) {
+    if (!entry || entry.startsWith(".")) continue;
+    const entryPath = join(modDirPath, entry);
+    const lower = entry.toLowerCase();
+    try {
+      const st = await context.api.util.fs.stat(entryPath);
+      if (st.isFile) {
+        if (RESOURCE_EXACT_FILES.has(lower) || RESOURCE_EXT_RE.test(lower)) {
+          return true;
+        }
+      } else if (st.isDirectory && RESOURCE_DIRS.has(lower)) {
+        if (await hasAnyFile(context, entryPath, 5)) {
+          return true;
+        }
+      }
+    } catch {
+    }
+  }
+  return false;
+}
+async function scanInstalledMods(context, gamePath) {
+  if (!gamePath) {
+    return { modEntries: [], dlls: [] };
+  }
+  const join = context.api.util.path.join;
+  const modsDir = join(gamePath, MODS_DIR);
+  let names;
+  try {
+    names = await context.api.util.fs.readdir(modsDir);
+  } catch {
+    return { modEntries: [], dlls: [] };
+  }
+  const modEntries = [];
+  const dlls = [];
+  for (const name of names) {
+    if (!name || name.startsWith(".")) continue;
+    const entryPath = join(modsDir, name);
+    try {
+      const st = await context.api.util.fs.stat(entryPath);
+      if (st.isFile) {
+        const lower = name.toLowerCase();
+        if (lower.endsWith(".dll") && !isExcludedSystemDll(lower)) {
+          dlls.push(name);
+        }
+      } else if (st.isDirectory) {
+        if (await hasActiveModPayload(context, entryPath)) {
+          const hasModInfo = await isFilePresent(context, join(entryPath, "modinfo.gon"));
+          modEntries.push({ name, hasModInfo });
+        }
+      }
+    } catch {
+    }
+  }
+  modEntries.sort((a, b) => naturalCompare(a.name, b.name));
+  dlls.sort(naturalCompare);
+  return { modEntries, dlls };
 }
 function createInstallers(context) {
   function classify(input, gameId) {
@@ -421,7 +426,6 @@ function createInstallers(context) {
     const dllDirSet = new Set(dllInfo.entryDlls.map((d) => parentPrefix(d.path).toLowerCase()));
     const movedSources = /* @__PURE__ */ new Set();
     const copyEntries = [];
-    const installedDllNames = [];
     for (const file of files) {
       const base = fileBasename(file.path);
       const baseLower = base.toLowerCase();
@@ -429,7 +433,6 @@ function createInstallers(context) {
       if (isUserModDll(file)) {
         movedSources.add(file.source);
         copyEntries.push({ source: file.source, destination: base });
-        installedDllNames.push(base);
       } else if (dllDirSet.has(dirLower) && /\.(?:ini|toml)$/i.test(baseLower)) {
         movedSources.add(file.source);
         copyEntries.push({ source: file.source, destination: base });
@@ -443,28 +446,8 @@ function createInstallers(context) {
         destination: `${modFolderName}/${rel}`
       });
     }
-    const hasModInfo = hasPrefixModInfo(files, resPrefix);
-    const instructions = [
-      ...buildCopyInstructions(copyEntries),
-      {
-        type: "generatefile",
-        source: "__heybox_mewgenics_modpaths__",
-        destination: MODPATHS_MANIFEST_NAME,
-        data: serializeModPathsFragment([{ name: modFolderName, hasModInfo }]),
-        conflictPolicy: "overwrite",
-        verification: "exists"
-      },
-      {
-        type: "generatefile",
-        source: "__heybox_mewgenics_dlls__",
-        destination: DLLS_MANIFEST_NAME,
-        data: serializeDllsFragment(installedDllNames),
-        conflictPolicy: "overwrite",
-        verification: "exists"
-      }
-    ];
     return {
-      instructions,
+      instructions: buildCopyInstructions(copyEntries),
       modType: HYBRID_TYPE_ID
     };
   };
@@ -477,7 +460,6 @@ function createInstallers(context) {
     if (!dllInfo) {
       throw new Error("\u672A\u68C0\u6D4B\u5230\u6709\u6548\u7684 Mewgenics DLL \u6A21\u7EC4\u7ED3\u6784");
     }
-    const installedDllNames = [];
     const copyEntries = [];
     for (const file of files) {
       if (!file.path.startsWith(dllInfo.prefix)) continue;
@@ -486,24 +468,10 @@ function createInstallers(context) {
         const lower = rel.toLowerCase();
         if (isFlatDocFile(rel) || FLAT_DLL_IGNORED_FILES.has(lower)) continue;
       }
-      if (isUserModDll(file)) {
-        installedDllNames.push(fileBasename(file.path));
-      }
       copyEntries.push({ source: file.source, destination: rel });
     }
-    const instructions = [
-      ...buildCopyInstructions(copyEntries),
-      {
-        type: "generatefile",
-        source: "__heybox_mewgenics_dlls__",
-        destination: DLLS_MANIFEST_NAME,
-        data: serializeDllsFragment(installedDllNames),
-        conflictPolicy: "overwrite",
-        verification: "exists"
-      }
-    ];
     return {
-      instructions,
+      instructions: buildCopyInstructions(copyEntries),
       modType: DLL_TYPE_ID
     };
   };
@@ -521,20 +489,8 @@ function createInstallers(context) {
       source: file.source,
       destination: `${modFolderName}/${file.path.slice(resPrefix.length)}`
     }));
-    const hasModInfo = hasPrefixModInfo(files, resPrefix);
-    const instructions = [
-      ...buildCopyInstructions(copyEntries),
-      {
-        type: "generatefile",
-        source: "__heybox_mewgenics_modpaths__",
-        destination: MODPATHS_MANIFEST_NAME,
-        data: serializeModPathsFragment([{ name: modFolderName, hasModInfo }]),
-        conflictPolicy: "overwrite",
-        verification: "exists"
-      }
-    ];
     return {
-      instructions,
+      instructions: buildCopyInstructions(copyEntries),
       modType: RESOURCE_TYPE_ID
     };
   };
@@ -552,6 +508,13 @@ function createInstallers(context) {
 function registerMewgenics(context) {
   const join = context.api.util.path.join;
   const installers = createInstallers(context);
+  let selectedGamePath;
+  const resolveGamePath = async (explicitPath) => {
+    if (explicitPath) return explicitPath;
+    if (selectedGamePath) return selectedGamePath;
+    const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID);
+    return game?.gamePath;
+  };
   context.registerGame({
     id: GAME_ID,
     name: GAME_NAME,
@@ -564,7 +527,17 @@ function registerMewgenics(context) {
     modPathIsRelative: true,
     queryPath: async () => {
       const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID);
+      if (game?.gamePath) {
+        selectedGamePath = game.gamePath;
+      }
       return game?.gamePath;
+    },
+    setup: async (discovery) => {
+      const candidate = discovery?.path || discovery?.gamePath || await resolveGamePath();
+      if (candidate) {
+        selectedGamePath = candidate;
+      }
+      return getExtensionRequiredMods(context, candidate);
     },
     environment: {
       SteamAPPId: String(GAME_ID)
@@ -575,17 +548,32 @@ function registerMewgenics(context) {
       ignoreConflicts: ["**/readme*", "**/changelog*", "**/license*"],
       ignoreDeploy: ["**/fomod/**", "**/vortex_override_instructions.json"]
     },
-    ...MEWJECTOR_REQUIRED_MOD_ID !== void 0 ? {
-      localModFeatures: [
-        {
-          modId: MEWJECTOR_REQUIRED_MOD_ID,
-          pinned: true,
-          marked: true,
-          mark: { type: "prerequisite", label: "\u524D\u7F6E\u52A0\u8F7D\u5668" }
-        }
-      ]
-    } : {}
+    localModFeatures: [
+      {
+        modId: MEWJECTOR_REQUIRED_MOD_ID,
+        pinned: true,
+        marked: true,
+        mark: { type: "prerequisite", label: "\u524D\u7F6E\u52A0\u8F7D\u5668" }
+      }
+    ]
   });
+  const guardWithMewjector = (install) => async (files, destination, options) => {
+    const result = await install(files, destination, options);
+    const status = await getMewjectorStatus(context, await resolveGamePath());
+    if (status.installed) return result;
+    throw Object.assign(
+      new Error(`\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 Mewjector\uFF08${LOADER_DLL}\uFF09\uFF0C\u518D\u5B89\u88C5\u5305\u542B DLL \u7684\u300A\u55B5\u55B5\u7684\u7ED3\u5408\u300B\u6A21\u7EC4\u3002`),
+      {
+        code: REQUIRED_MODS_CODE,
+        result: {
+          code: REQUIRED_MODS_CODE,
+          gameId: GAME_ID,
+          gamePath: status.gamePath,
+          requirements: status.requirements
+        }
+      }
+    );
+  };
   const registerTypeAndInstaller = (typeId, modTypePriority, installerPriority, targetTemplate, test, install, displayName) => {
     context.registerModType(
       typeId,
@@ -616,7 +604,7 @@ function registerMewgenics(context) {
     40,
     `{gamePath}/${MODS_DIR}`,
     installers.testHybrid,
-    installers.installHybrid,
+    guardWithMewjector(installers.installHybrid),
     "Mewgenics \u6DF7\u5408\u578B\u6A21\u7EC4 (DLL + \u8D44\u6E90)"
   );
   registerTypeAndInstaller(
@@ -625,7 +613,7 @@ function registerMewgenics(context) {
     30,
     `{gamePath}/${MODS_DIR}`,
     installers.testDll,
-    installers.installDll,
+    guardWithMewjector(installers.installDll),
     "Mewgenics DLL \u63D2\u4EF6\u6A21\u7EC4"
   );
   registerTypeAndInstaller(
@@ -637,30 +625,17 @@ function registerMewgenics(context) {
     installers.installResources,
     "Mewgenics \u6570\u636E/\u8D44\u6E90\u8865\u4E01\u6A21\u7EC4"
   );
-  const registerFileMerge = context.registerFileMerge;
-  if (typeof registerFileMerge === "function") {
-    registerFileMerge({
-      id: `mewgenics-modpaths-${GAME_ID}`,
-      test: (targetPath, gamePath) => isTargetRelativeFile(targetPath, gamePath, MODPATHS_MANIFEST_RELPATH, join),
-      merge: async (mergeContext) => {
-        const fragments = [];
-        for (const item of mergeContext.files) {
-          fragments.push(String(await context.api.util.fs.readFile(item.path, "utf8")));
-        }
-        return { data: mergeModPathsFragments(fragments) };
-      }
-    });
-    registerFileMerge({
-      id: `mewgenics-dlls-${GAME_ID}`,
-      test: (targetPath, gamePath) => isTargetRelativeFile(targetPath, gamePath, DLLS_MANIFEST_RELPATH, join),
-      merge: async (mergeContext) => {
-        const fragments = [];
-        for (const item of mergeContext.files) {
-          fragments.push(String(await context.api.util.fs.readFile(item.path, "utf8")));
-        }
-        return { data: mergeDllsFragments(fragments) };
-      }
-    });
+  if (typeof context.registerExtensionAction === "function") {
+    context.registerExtensionAction(
+      GAME_ID,
+      "getMewjectorStatus",
+      async (gamePath) => getMewjectorStatus(context, await resolveGamePath(typeof gamePath === "string" ? gamePath : void 0))
+    );
+    context.registerExtensionAction(
+      GAME_ID,
+      "getExtensionRequiredMods",
+      async (gamePath) => getExtensionRequiredMods(context, await resolveGamePath(typeof gamePath === "string" ? gamePath : void 0))
+    );
   }
   const registerModTool = context.registerModTool;
   if (typeof registerModTool === "function") {
@@ -676,10 +651,10 @@ function registerMewgenics(context) {
             message: "\u672A\u627E\u5230\u300A\u55B5\u55B5\u7684\u7ED3\u5408\u300B\u5B89\u88C5\u76EE\u5F55"
           };
         }
-        const [hasExe, hasLoader, manifests] = await Promise.all([
+        const [hasExe, hasLoader, scanned] = await Promise.all([
           isFilePresent(context, join(gamePath, EXECUTABLE)),
           isFilePresent(context, join(gamePath, LOADER_DLL)),
-          readManagedManifests(context, gamePath)
+          scanInstalledMods(context, gamePath)
         ]);
         if (!hasExe) {
           return {
@@ -688,22 +663,16 @@ function registerMewgenics(context) {
             message: `\u672A\u68C0\u6D4B\u5230 ${EXECUTABLE}\uFF0C\u8BF7\u6838\u5BF9\u6E38\u620F\u5B89\u88C5\u8DEF\u5F84`
           };
         }
-        const existingMods = [];
-        for (const entry of manifests.modEntries) {
-          const dirPath = join(gamePath, MODS_DIR, entry.name);
-          if (!await isDirectoryPresent(context, dirPath)) continue;
-          const hasModInfo = entry.hasModInfo || await isFilePresent(context, join(dirPath, "modinfo.gon"));
-          existingMods.push({ name: entry.name, hasModInfo });
-        }
-        const missingLoaderForDll = manifests.dlls.length > 0 && !hasLoader;
+        const existingMods = scanned.modEntries;
+        const missingLoaderForDll = scanned.dlls.length > 0 && !hasLoader;
         const missingModInfoCount = existingMods.filter((m) => !m.hasModInfo).length;
         const parts = [];
-        if (existingMods.length === 0 && manifests.dlls.length === 0) {
+        if (existingMods.length === 0 && scanned.dlls.length === 0) {
           parts.push("\u5F53\u524D\u672A\u542F\u7528\u4EFB\u4F55\u53D7\u7BA1 Mod\uFF0C\u5C06\u4EE5\u539F\u7248\u53C2\u6570\u542F\u52A8");
         } else {
           const segments = [];
           if (existingMods.length > 0) segments.push(`${existingMods.length} \u4E2A\u8D44\u6E90/\u8865\u4E01 Mod (-modpaths)`);
-          if (manifests.dlls.length > 0) segments.push(`${manifests.dlls.length} \u4E2A DLL Mod`);
+          if (scanned.dlls.length > 0) segments.push(`${scanned.dlls.length} \u4E2A DLL Mod`);
           parts.push(`\u5C31\u7EEA\uFF1A\u5C06\u52A0\u8F7D ${segments.join("\u3001")}`);
         }
         if (missingLoaderForDll) {
@@ -717,7 +686,7 @@ function registerMewgenics(context) {
           message: parts.join("\uFF1B"),
           outputs: [
             ...existingMods.map((m) => ({ name: `${MODS_DIR}/${m.name}`, missing: false })),
-            ...manifests.dlls.map((dll) => ({ name: `${MODS_DIR}/${dll}`, missing: !hasLoader }))
+            ...scanned.dlls.map((dll) => ({ name: `${MODS_DIR}/${dll}`, missing: !hasLoader }))
           ]
         };
       },
@@ -726,20 +695,14 @@ function registerMewgenics(context) {
         if (!gamePath || !await isFilePresent(context, join(gamePath, EXECUTABLE))) {
           throw new Error(`\u672A\u627E\u5230 ${EXECUTABLE}\uFF0C\u65E0\u6CD5\u542F\u52A8\u6E38\u620F\u3002`);
         }
-        const [hasLoader, manifests] = await Promise.all([
+        const [hasLoader, scanned] = await Promise.all([
           isFilePresent(context, join(gamePath, LOADER_DLL)),
-          readManagedManifests(context, gamePath)
+          scanInstalledMods(context, gamePath)
         ]);
-        if (manifests.dlls.length > 0 && !hasLoader) {
-          throw new Error(`\u5DF2\u542F\u7528 ${manifests.dlls.length} \u4E2A DLL Mod\uFF0C\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 Mewjector\uFF08${LOADER_DLL}\uFF09\u540E\u518D\u542F\u52A8\u3002`);
+        if (scanned.dlls.length > 0 && !hasLoader) {
+          throw new Error(`\u5DF2\u542F\u7528 ${scanned.dlls.length} \u4E2A DLL Mod\uFF0C\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 Mewjector\uFF08${LOADER_DLL}\uFF09\u540E\u518D\u542F\u52A8\u3002`);
         }
-        const activeDirs = [];
-        for (const entry of manifests.modEntries) {
-          const dirPath = join(gamePath, MODS_DIR, entry.name);
-          if (await isDirectoryPresent(context, dirPath)) {
-            activeDirs.push(dirPath);
-          }
-        }
+        const activeDirs = scanned.modEntries.map((entry) => join(gamePath, MODS_DIR, entry.name));
         const args = activeDirs.length > 0 ? ["-modpaths", ...activeDirs] : [];
         return {
           path: join(gamePath, EXECUTABLE),
@@ -752,14 +715,12 @@ function registerMewgenics(context) {
   return true;
 }
 
-// extensions/Mewgenics/index.ts
+// index.ts
 function main(context) {
   return registerMewgenics(context);
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
-  DLLS_MANIFEST_NAME,
-  DLLS_MANIFEST_RELPATH,
   DLL_TYPE_ID,
   EXECUTABLE,
   GAME_ID,
@@ -770,19 +731,14 @@ function main(context) {
   LOADER_DLL,
   LOADER_TYPE_ID,
   MEWJECTOR_REQUIRED_MOD_ID,
-  MODPATHS_MANIFEST_NAME,
-  MODPATHS_MANIFEST_RELPATH,
   MODS_DIR,
   MULTI_MOD_ARCHIVE_ERROR,
   RESOURCE_TYPE_ID,
   createInstallers,
-  mergeDllsFragments,
-  mergeModPathsFragments,
+  getExtensionRequiredMods,
+  getMewjectorStatus,
   naturalCompare,
-  parseDllsManifest,
-  parseModPathsManifest,
   registerMewgenics,
   sanitizeModFolderName,
-  serializeDllsFragment,
-  serializeModPathsFragment
+  scanInstalledMods
 });
