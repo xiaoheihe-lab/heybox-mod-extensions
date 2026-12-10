@@ -120,6 +120,10 @@ importers:
         version: 5.9.3
 
   extensions/HollowKnightSilksong:
+    dependencies:
+      '@heybox-mod-extensions/fomod-utils':
+        specifier: workspace:*
+        version: link:../../utils/fomod-utils
     devDependencies:
       heybox-mod-api:
         specifier: 1.17.0
