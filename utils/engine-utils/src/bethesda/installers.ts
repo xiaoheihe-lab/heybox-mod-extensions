@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -41,6 +42,31 @@ export interface ArchiveEntry {
 
 const DEFAULT_FOMM_VERSION = '0.65.21'
 const INSTALL_CANCELLED = '用户取消安装'
+const ARCHIVE_ROOT_CANCELLED_CODE = 'ARCHIVE_ROOT_CANCELLED'
+
+export interface BethesdaStoredArchiveRoot {
+  schemaVersion: 1
+  filesFingerprint: string
+  prefix: string
+  targetId: 'data' | 'gameRoot'
+  selectedFiles?: string[]
+}
+
+export interface BethesdaArchiveRootSelection {
+  prefix: string
+  targetId: 'data' | 'gameRoot'
+  selectedFiles?: string[]
+}
+
+export interface BethesdaInstallOptions {
+  mod?: { modKey?: string; name?: string; version?: string }
+  storedArchiveRoot?: unknown
+  [key: string]: unknown
+}
+
+function createInstallCancelledError(): Error & { code: string } {
+  return Object.assign(new Error(INSTALL_CANCELLED), { code: ARCHIVE_ROOT_CANCELLED_CODE })
+}
 
 export const BETHESDA_STOP_FOLDERS = new Set([
   'meshes',
@@ -944,6 +970,236 @@ export function buildBethesdaFallbackInstructions(
   return instructions
 }
 
+export function computeArchiveFilesFingerprint(files: string[]): string {
+  const normalized = parseArchiveEntries(files)
+    .map((entry) => entry.relative.toLowerCase())
+    .sort()
+  return crypto.createHash('sha1').update(normalized.join('\n')).digest('hex')
+}
+
+function detectSingleWrapperPrefix(entries: ArchiveEntry[]): string {
+  if (entries.length === 0 || !entries.every((entry) => entry.segments.length > 1)) return ''
+  const firstLower = entries[0].lowerSegments[0]
+  if (entries.every((entry) => entry.lowerSegments[0] === firstLower)) {
+    return entries[0].segments[0]
+  }
+  return ''
+}
+
+export function shouldPromptBethesdaArchiveRoot(
+  files: string[],
+  profile: BethesdaGameProfile,
+  myGamesDir?: string,
+): boolean {
+  const entries = parseArchiveEntries(files)
+  if (entries.length === 0) return false
+  const mergeableInis = getMergeableIniSet(profile)
+  const stripLen = detectSingleWrapperPrefix(entries) ? 1 : 0
+
+  for (const entry of entries) {
+    const rel = entry.segments.slice(stripLen)
+    if (rel.length === 0) continue
+    if (myGamesDir && rel.length === 1 && mergeableInis.has(entry.baseLower)) continue
+    if (isKnownRootFilePath(rel.join('/'), profile)) continue
+    return true
+  }
+  return false
+}
+
+function normalizeSelectedArchiveFiles(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    const normalized = normalizeArchiveEntryPath(item)
+    if (!normalized) continue
+    const key = normalized.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(normalized)
+  }
+  return out
+}
+
+export function buildBethesdaCustomRootInstructions(
+  files: string[],
+  profile: BethesdaGameProfile,
+  selection: BethesdaArchiveRootSelection,
+  myGamesDir?: string,
+): Array<BethesdaCopyInstruction | Record<string, unknown>> {
+  const entries = parseArchiveEntries(files)
+  const ignoreConflictSet = getIgnoreConflictSet(profile)
+  const mergeableInis = getMergeableIniSet(profile)
+  const normalizedPrefix = normalizeArchiveEntryPath(selection.prefix || '') || ''
+  const prefixLower = normalizedPrefix ? `${normalizedPrefix.toLowerCase()}/` : ''
+  const targetId: 'data' | 'gameRoot' = selection.targetId === 'gameRoot' ? 'gameRoot' : 'data'
+  const normalizedSelected = normalizeSelectedArchiveFiles(selection.selectedFiles)
+  const selectedLowerSet = normalizedSelected
+    ? new Set(normalizedSelected.map((file) => file.toLowerCase()))
+    : null
+  const instructions: Array<BethesdaCopyInstruction | Record<string, unknown>> = []
+  let prefixCandidateCount = 0
+  const matchedSelectedFiles: string[] = []
+
+  for (const entry of entries) {
+    let relPath = entry.relative
+    if (normalizedPrefix) {
+      if (!entry.relative.toLowerCase().startsWith(prefixLower)) continue
+      relPath = entry.relative.slice(normalizedPrefix.length + 1)
+    }
+    const relSegments = relPath.split('/').filter(Boolean)
+    if (relSegments.length === 0) continue
+    prefixCandidateCount += 1
+
+    if (selectedLowerSet && !selectedLowerSet.has(entry.relative.toLowerCase())) {
+      continue
+    }
+    matchedSelectedFiles.push(entry.relative)
+
+    if (targetId === 'data' && myGamesDir && relSegments.length === 1 && mergeableInis.has(entry.baseLower)) {
+      instructions.push(makeCopy(
+        entry.source,
+        path.join(myGamesDir, relSegments[0]),
+        ignoreConflictSet,
+        { mutable: true, overwrite: true },
+      ))
+      continue
+    }
+
+    const destination = targetId === 'gameRoot'
+      ? relSegments.join('/')
+      : `Data/${relSegments.join('/')}`
+    instructions.push(makeCopy(entry.source, destination, ignoreConflictSet))
+  }
+
+  if (instructions.length > 0) {
+    const isStrictSubset = Boolean(selectedLowerSet) && matchedSelectedFiles.length < prefixCandidateCount
+    const stored: BethesdaStoredArchiveRoot = {
+      schemaVersion: 1,
+      filesFingerprint: computeArchiveFilesFingerprint(files),
+      prefix: normalizedPrefix,
+      targetId,
+      ...(isStrictSubset ? { selectedFiles: matchedSelectedFiles } : null),
+    }
+    instructions.push({
+      type: 'attribute',
+      key: 'archiveRoot',
+      value: stored,
+    })
+  }
+
+  return instructions
+}
+
+function parseStoredArchiveRoot(
+  raw: unknown,
+  expectedFingerprint: string,
+): BethesdaArchiveRootSelection | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const obj = raw as Record<string, unknown>
+  if (obj.schemaVersion !== 1) return null
+  if (String(obj.filesFingerprint || '') !== expectedFingerprint) return null
+  const targetId = obj.targetId === 'gameRoot' ? 'gameRoot' : obj.targetId === 'data' ? 'data' : null
+  if (!targetId) return null
+  let selectedFiles: string[] | undefined
+  if (obj.selectedFiles !== undefined) {
+    const parsed = normalizeSelectedArchiveFiles(obj.selectedFiles)
+    if (!parsed || parsed.length === 0) return null
+    selectedFiles = parsed
+  }
+  return {
+    prefix: normalizeArchiveEntryPath(String(obj.prefix || '')) || '',
+    targetId,
+    ...(selectedFiles ? { selectedFiles } : null),
+  }
+}
+
+async function chooseBethesdaArchiveRoot(
+  runtime: BethesdaRuntime,
+  profile: BethesdaGameProfile,
+  files: string[],
+  installOptions?: BethesdaInstallOptions,
+): Promise<BethesdaArchiveRootSelection | null> {
+  const entries = parseArchiveEntries(files)
+  if (entries.length === 0) return null
+
+  const fingerprint = computeArchiveFilesFingerprint(files)
+  const stored = parseStoredArchiveRoot(installOptions?.storedArchiveRoot, fingerprint)
+  if (stored) {
+    const testPrefixLower = stored.prefix ? `${stored.prefix.toLowerCase()}/` : ''
+    const selectedSet = stored.selectedFiles
+      ? new Set(stored.selectedFiles.map((file) => file.toLowerCase()))
+      : null
+    const hasMatch = entries.some((entry) => {
+      const underPrefix = !stored.prefix || entry.relative.toLowerCase().startsWith(testPrefixLower)
+      if (!underPrefix) return false
+      return !selectedSet || selectedSet.has(entry.relative.toLowerCase())
+    })
+    if (hasMatch) return stored
+  }
+
+  const uiRequest = runtime.api?.util?.ui?.request
+  if (typeof uiRequest !== 'function') return null
+
+  const suggestedPrefix = detectSingleWrapperPrefix(entries)
+  const stopFolders = Array.from(new Set([...BETHESDA_STOP_FOLDERS, ...(profile.extraStopFolders || []), 'data']))
+  const rootFilenames = [
+    profile.executable,
+    ...(profile.cccFile ? [profile.cccFile] : []),
+    ...ROOT_INJECTOR_FILENAMES,
+  ].filter(Boolean)
+
+  try {
+    const response = await uiRequest({
+      type: 'archive_root_select',
+      appid: profile.steamAppId,
+      title: `指定 ${profile.shortName} 模组安装根目录`,
+      description: '该压缩包未按标准 Data 目录结构打包。请在左侧勾选要安装的文件或文件夹（点击文件夹可设为安装起点），并在右侧确认安装目标目录。',
+      modName: String(installOptions?.mod?.name || ''),
+      files: entries.map((entry) => entry.relative),
+      suggestedPrefix,
+      // 游戏根目录由弹窗内置默认提供，适配器仅需注册额外目录（Bethesda 注册 Data 目录并设为默认）
+      targets: [
+        {
+          id: 'data',
+          label: 'Data 目录（推荐）',
+          description: '绝大多数模组资源、插件（ESP/ESM/ESL）、贴图与脚本应安装到此目录',
+          destPrefix: 'Data',
+        },
+      ],
+      defaultTargetId: 'data',
+      knownMarkers: {
+        folders: stopFolders,
+        extensions: Array.from(DATA_ROOT_FILE_EXTENSIONS),
+        rootFilenames,
+      },
+    }, { timeoutMs: 10 * 60 * 1000 })
+
+    if (!response || response.action === 'unavailable') return null
+    if (!response.confirmed) throw createInstallCancelledError()
+
+    const payload = response.payload && typeof response.payload === 'object'
+      ? response.payload as Record<string, unknown>
+      : {}
+    const selectedFiles = normalizeSelectedArchiveFiles(payload.selectedFiles)
+    return {
+      prefix: normalizeArchiveEntryPath(String(payload.prefix ?? suggestedPrefix)) || '',
+      targetId: payload.targetId === 'gameRoot' ? 'gameRoot' : 'data',
+      ...(selectedFiles && selectedFiles.length > 0 ? { selectedFiles } : null),
+    }
+  } catch (error: any) {
+    if (
+      error?.code === ARCHIVE_ROOT_CANCELLED_CODE ||
+      error?.code === 'MOD_CONFIGURATION_REQUIRED' ||
+      error?.message === INSTALL_CANCELLED
+    ) {
+      throw error
+    }
+    return null
+  }
+}
+
 async function chooseDataRootVariant(
   runtime: BethesdaRuntime,
   profile: BethesdaGameProfile,
@@ -976,7 +1232,7 @@ async function chooseDataRootVariant(
 
     if (!response) return candidates[0]
     if (response.action === 'unavailable') return candidates[0]
-    if (!response.confirmed) throw new Error(INSTALL_CANCELLED)
+    if (!response.confirmed) throw createInstallCancelledError()
 
     const payload = (response.payload && typeof response.payload === 'object')
       ? response.payload as Record<string, unknown>
@@ -992,8 +1248,8 @@ async function chooseDataRootVariant(
             : []
     const matchedIdx = choices.findIndex((choice) => selectedIds.includes(choice.id))
     return matchedIdx >= 0 ? candidates[matchedIdx] : candidates[0]
-  } catch (error) {
-    if ((error as Error)?.message === INSTALL_CANCELLED) throw error
+  } catch (error: any) {
+    if (error?.code === ARCHIVE_ROOT_CANCELLED_CODE || error?.message === INSTALL_CANCELLED) throw error
     return candidates[0]
   }
 }
@@ -1039,7 +1295,7 @@ export function registerBethesdaInstallers(
     installerPriority: number,
     name: string,
     predicate: (files: string[]) => boolean,
-    install: (files: string[]) => Promise<BethesdaInstallerResult> | BethesdaInstallerResult,
+    install: (files: string[], installOptions?: BethesdaInstallOptions) => Promise<BethesdaInstallerResult> | BethesdaInstallerResult,
     installerOptions?: { skipGuard?: boolean },
   ) => {
     runtime.registerModType(
@@ -1057,8 +1313,8 @@ export function registerBethesdaInstallers(
         supported: isTargetGame(gameId) && predicate(files),
         requiredFiles: [],
       }),
-      async (files) => {
-        const result = await install(files)
+      async (files, _destinationPath, installOptions) => {
+        const result = await install(files, installOptions as BethesdaInstallOptions | undefined)
         if (!installerOptions?.skipGuard && guardInstructions) {
           await guardInstructions(result.instructions)
         }
@@ -1149,9 +1405,21 @@ export function registerBethesdaInstallers(
     90,
     `${profile.shortName} Loose / INI Mod`,
     (files) => isBethesdaFallbackArchive(files, profile),
-    async (files) => {
+    async (files, installOptions) => {
       const gamePath = await resolveGamePath()
       const myGamesDir = await resolveMyGamesDir(profile, gamePath)
+      if (shouldPromptBethesdaArchiveRoot(files, profile, myGamesDir)) {
+        const chosen = await chooseBethesdaArchiveRoot(runtime, profile, files, installOptions)
+        if (chosen) {
+          const customInstructions = buildBethesdaCustomRootInstructions(files, profile, chosen, myGamesDir)
+          if (customInstructions.length > 0) {
+            return {
+              instructions: customInstructions,
+              modTypeId: modTypes.root,
+            }
+          }
+        }
+      }
       return {
         instructions: buildBethesdaFallbackInstructions(files, profile, myGamesDir),
         modTypeId: modTypes.root,

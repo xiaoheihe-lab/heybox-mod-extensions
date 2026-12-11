@@ -20,6 +20,27 @@ export interface ArchiveEntry {
     baseLower: string;
     extLower: string;
 }
+export interface BethesdaStoredArchiveRoot {
+    schemaVersion: 1;
+    filesFingerprint: string;
+    prefix: string;
+    targetId: 'data' | 'gameRoot';
+    selectedFiles?: string[];
+}
+export interface BethesdaArchiveRootSelection {
+    prefix: string;
+    targetId: 'data' | 'gameRoot';
+    selectedFiles?: string[];
+}
+export interface BethesdaInstallOptions {
+    mod?: {
+        modKey?: string;
+        name?: string;
+        version?: string;
+    };
+    storedArchiveRoot?: unknown;
+    [key: string]: unknown;
+}
 export declare const BETHESDA_STOP_FOLDERS: Set<string>;
 export declare function parseArchiveEntries(files: string[]): ArchiveEntry[];
 export declare function resolveBethesdaFomodDependencies(profile: BethesdaGameProfile, gamePath: string | undefined, filePaths: string[]): Promise<ResolvedFomodDependencies>;
@@ -50,6 +71,9 @@ export declare function buildBethesdaDataInstructions(files: string[], profile: 
 }): BethesdaCopyInstruction[];
 export declare function isBethesdaFallbackArchive(files: string[], _profile: BethesdaGameProfile): boolean;
 export declare function buildBethesdaFallbackInstructions(files: string[], profile: BethesdaGameProfile, myGamesDir?: string): BethesdaCopyInstruction[];
+export declare function computeArchiveFilesFingerprint(files: string[]): string;
+export declare function shouldPromptBethesdaArchiveRoot(files: string[], profile: BethesdaGameProfile, myGamesDir?: string): boolean;
+export declare function buildBethesdaCustomRootInstructions(files: string[], profile: BethesdaGameProfile, selection: BethesdaArchiveRootSelection, myGamesDir?: string): Array<BethesdaCopyInstruction | Record<string, unknown>>;
 export declare function registerBethesdaInstallers(runtime: BethesdaRuntime, profile: BethesdaGameProfile, modTypes: BethesdaModTypeIds, resolveGamePath: () => Promise<string | undefined>, options?: {
     guardInstructions?: (instructions: ReadonlyArray<{
         type?: string;

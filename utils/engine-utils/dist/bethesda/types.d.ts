@@ -13,6 +13,58 @@ export interface BethesdaLoadOrderAction {
     actionName: string;
     args?: unknown[];
 }
+export interface BethesdaToolInstallModSpec {
+    source: 'heybox' | (string & {});
+    modId: number | string;
+    fileId?: number | string;
+}
+export type BethesdaRequirementMode = 'simple' | 'complex';
+export type BethesdaRequirementSelectionMode = 'single' | 'multiple';
+export interface BethesdaRequirementOptionSpec {
+    id?: string;
+    key?: string;
+    modId: string | number;
+    fileId?: string | number;
+    fileIds?: Array<string | number>;
+    label?: string;
+    name?: string;
+    description?: string;
+    tag?: string;
+    recommended?: boolean;
+    defaultSelected?: boolean;
+    disabled?: boolean;
+    disabledReason?: string;
+    kind?: 'mod' | 'tool';
+    externalTool?: boolean;
+    requirement?: 'installed' | 'enabled';
+    requireFileSelection?: boolean;
+    fileSelectionMode?: BethesdaRequirementSelectionMode;
+    minFileSelect?: number;
+    maxFileSelect?: number;
+    url?: string;
+}
+export interface BethesdaRequirementGroupSpec {
+    id?: string;
+    key?: string;
+    title?: string;
+    description?: string;
+    selectionMode: BethesdaRequirementSelectionMode;
+    minSelect?: number;
+    maxSelect?: number;
+    required?: boolean;
+    options: BethesdaRequirementOptionSpec[];
+}
+export interface BethesdaScriptExtenderRequirementConfig {
+    mode?: BethesdaRequirementMode;
+    title?: string;
+    description?: string;
+    selectionMode?: BethesdaRequirementSelectionMode;
+    minSelect?: number;
+    maxSelect?: number;
+    required?: boolean;
+    groups?: BethesdaRequirementGroupSpec[];
+    requirements?: BethesdaRequirementOptionSpec[];
+}
 export interface BethesdaScriptExtenderSpec {
     id: string;
     name: string;
@@ -22,8 +74,12 @@ export interface BethesdaScriptExtenderSpec {
     dataFolder: string;
     fomodTag: 'f4se' | 'skse' | 'fose';
     website: string;
-    /** Optional Heybox platform modId for one-click prerequisite installation when a Mod deploys xSE DLL plugins. */
+    /** Optional Heybox platform modId for one-click prerequisite/toolbox installation. */
     requirementModId?: string;
+    /** Optional Heybox platform fileId to pin a specific file inside requirementModId. */
+    requirementFileId?: string;
+    /** Optional complex prerequisite configuration (groups, mutually exclusive/multi-select modId-fileId options, multi-main-file selection). */
+    requirementConfig?: BethesdaScriptExtenderRequirementConfig;
     /** Whether to open the mod detail dialog instead of auto-installing the main file (default false). */
     openModDetailDialog?: boolean;
 }
@@ -33,6 +89,12 @@ export interface BethesdaExternalToolSpec {
     description: string;
     /** Candidate paths relative to gamePath or absolute/env-expanded (e.g. '%LOCALAPPDATA%/LOOT/LOOT.exe'). */
     candidatePaths: string[];
+    /** Official/external download page URL (`https://`, `http://`, or `steam://`). */
+    downloadUrl?: string;
+    /** Display tier in Toolbox: `'core'` shows directly; `'optional'` (default) collapses when uninstalled & warning-free. */
+    tier?: 'core' | 'optional';
+    /** Optional in-app Mod install target (normal VFS mod visible in local mod list). */
+    installMod?: BethesdaToolInstallModSpec;
     /** Whether closing this tool should re-sync Load Order from plugins.txt / loadorder.txt. */
     refreshLoadOrderAfterRun?: boolean;
     /** Optional relative-path regex on deployed mod files indicating this tool is recommended. */
@@ -69,6 +131,8 @@ export interface BethesdaGameProfile {
     maxLightPlugins: number;
     minPluginRevision?: number;
     archiveExtension: '.ba2' | '.bsa';
+    /** Expected binary archive header versions (e.g. `[105]` for Skyrim SE BSA, `[104, 103]` for Skyrim LE BSA, `[1, 7, 8]` for Fallout 4 BA2). */
+    supportedArchiveVersions?: number[];
     vanillaArchivePrefixes: string[];
     scriptExtender: BethesdaScriptExtenderSpec;
     extraStopFolders?: string[];
@@ -89,6 +153,13 @@ export interface BethesdaPluginHeader {
     masterList: string[];
     parseFailed?: boolean;
 }
+export type BethesdaArchiveFormat = 'bsa' | 'ba2' | 'unknown';
+export interface BethesdaArchiveHeader {
+    fileName: string;
+    format: BethesdaArchiveFormat;
+    version: number;
+    parseFailed?: boolean;
+}
 export interface BethesdaPluginRecord {
     id: string;
     fileName: string;
@@ -99,6 +170,8 @@ export interface BethesdaPluginRecord {
     enabled: boolean;
     ownerEnabled: boolean;
     header?: BethesdaPluginHeader;
+    /** Associated `.bsa`/`.ba2` archives found in `Data/` for this plugin. */
+    archives?: BethesdaArchiveHeader[];
     existsOnDisk: boolean;
 }
 export interface BethesdaLoadOrderEntry extends LoadOrderEntry {
@@ -136,10 +209,14 @@ export interface BethesdaMergeResult {
 export interface BethesdaToolContext {
     gamePath: string;
     mods: LoadOrderModSnapshot[];
+    customExecutablePath?: string;
 }
 export interface BethesdaModToolRegistration {
     id: string;
     title: string;
+    installMod?: BethesdaToolInstallModSpec;
+    downloadUrl?: string;
+    tier?: 'core' | 'optional';
     executable(context: BethesdaToolContext): Promise<{
         path: string;
         cwd?: string;

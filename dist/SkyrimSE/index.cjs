@@ -27,7 +27,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// index.ts
+// extensions/SkyrimSE/index.ts
 var index_exports = {};
 __export(index_exports, {
   SKYRIM_SE_PROFILE: () => SKYRIM_SE_PROFILE,
@@ -35,11 +35,11 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 
-// ../../utils/engine-utils/dist/bethesda/ini.js
+// utils/engine-utils/dist/bethesda/ini.js
 var import_node_fs3 = __toESM(require("node:fs"), 1);
 var import_node_path3 = __toESM(require("node:path"), 1);
 
-// ../../utils/engine-utils/dist/bethesda/files.js
+// utils/engine-utils/dist/bethesda/files.js
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
 var import_node_crypto = require("node:crypto");
@@ -115,7 +115,7 @@ function isJunkArchiveEntry(relativePath) {
   return base === ".ds_store" || base === "thumbs.db" || base === "desktop.ini";
 }
 
-// ../../utils/engine-utils/dist/bethesda/paths.js
+// utils/engine-utils/dist/bethesda/paths.js
 var import_node_child_process = require("node:child_process");
 var import_node_fs2 = __toESM(require("node:fs"), 1);
 var import_node_os = __toESM(require("node:os"), 1);
@@ -320,7 +320,7 @@ function expandPathTemplate(template, gamePath) {
   return import_node_path2.default.join(gamePath, expanded);
 }
 
-// ../../utils/engine-utils/dist/bethesda/ini.js
+// utils/engine-utils/dist/bethesda/ini.js
 function iniKey(section, key) {
   return `${section.trim().toLowerCase()}\0${key.trim().toLowerCase()}`;
 }
@@ -586,11 +586,12 @@ function registerBethesdaIniMergers(runtime, profile, resolveGamePath) {
   });
 }
 
-// ../../utils/engine-utils/dist/bethesda/installers.js
-var import_node_fs7 = __toESM(require("node:fs"), 1);
-var import_node_path7 = __toESM(require("node:path"), 1);
+// utils/engine-utils/dist/bethesda/installers.js
+var import_node_crypto2 = __toESM(require("node:crypto"), 1);
+var import_node_fs8 = __toESM(require("node:fs"), 1);
+var import_node_path8 = __toESM(require("node:path"), 1);
 
-// ../../utils/fomod-utils/dist/security/paths.js
+// utils/fomod-utils/dist/security/paths.js
 var DRIVE_OR_UNC = /^(?:[a-z]:|\\\\|\/\/)/i;
 function normalizeArchivePath(input, allowEmpty = false) {
   const raw = String(input ?? "").replace(/\\/g, "/").trim();
@@ -637,7 +638,7 @@ function findFomodRoot(files) {
   };
 }
 
-// ../../utils/fomod-utils/dist/security/xml.js
+// utils/fomod-utils/dist/security/xml.js
 var MAX_XML_BYTES = 2 * 1024 * 1024;
 var MAX_OPTIONS = 2e3;
 function decodeXmlContent(raw) {
@@ -691,7 +692,7 @@ function assertSupportedXmlFeatures(xml, options = {}) {
   throw error;
 }
 
-// ../../utils/fomod-utils/dist/parser/xml-helpers.js
+// utils/fomod-utils/dist/parser/xml-helpers.js
 function list(value) {
   if (value === void 0 || value === null)
     return [];
@@ -712,7 +713,7 @@ function boolAttr(node, name) {
   return attr(node, name, "false").toLowerCase() === "true";
 }
 
-// ../../utils/fomod-utils/dist/parser/module-config.js
+// utils/fomod-utils/dist/parser/module-config.js
 var OPTION_TYPES = /* @__PURE__ */ new Set(["Required", "Recommended", "Optional", "NotUsable", "CouldBeUsable"]);
 var GROUP_TYPES = /* @__PURE__ */ new Set(["SelectAny", "SelectAll", "SelectExactlyOne", "SelectAtMostOne", "SelectAtLeastOne"]);
 var fileOrder = 0;
@@ -884,7 +885,7 @@ function parseModuleConfig(parsed, options = {}) {
   return model;
 }
 
-// ../../utils/fomod-utils/dist/parser/info.js
+// utils/fomod-utils/dist/parser/info.js
 function parseInfoXml(parsed) {
   const root = first(parsed.fomod || parsed.Fomod || parsed.fomodInfo || Object.values(parsed)[0]);
   if (!root || typeof root !== "object")
@@ -897,7 +898,7 @@ function parseInfoXml(parsed) {
   };
 }
 
-// ../../utils/fomod-utils/dist/installer/errors.js
+// utils/fomod-utils/dist/installer/errors.js
 var FomodError = class extends Error {
   code;
   details;
@@ -915,7 +916,7 @@ function asFomodError(error, fallbackCode = "FOMOD_INVALID_CONFIG") {
   return new FomodError(String(value?.code || fallbackCode), String(value?.message || value || "FOMOD installation failed"), value?.details);
 }
 
-// ../../utils/fomod-utils/dist/evaluator/dependencies.js
+// utils/fomod-utils/dist/evaluator/dependencies.js
 function compareVersionAtLeast(actual, required) {
   const req = String(required || "").trim();
   if (!req)
@@ -996,14 +997,14 @@ function resolveOptionType(descriptor, state) {
   return descriptor.defaultType;
 }
 
-// ../../utils/fomod-utils/dist/evaluator/selection.js
+// utils/fomod-utils/dist/evaluator/selection.js
 function defaultSelections(group, optionTypes2) {
   const usable = group.options.filter((option) => optionTypes2[option.id] !== "NotUsable");
   const required = usable.filter((option) => optionTypes2[option.id] === "Required").map((option) => option.id);
   if (group.type === "SelectAll")
     return usable.map((option) => option.id);
   if (group.type === "SelectExactlyOne") {
-    const preferred = usable.find((option) => optionTypes2[option.id] === "Recommended") || usable[0];
+    const preferred = usable.find((option) => optionTypes2[option.id] === "Required") || usable.find((option) => optionTypes2[option.id] === "Recommended") || usable[0];
     return preferred ? [preferred.id] : [];
   }
   return [.../* @__PURE__ */ new Set([...required, ...usable.filter((option) => optionTypes2[option.id] === "Recommended").map((option) => option.id)])];
@@ -1031,7 +1032,7 @@ function validateStepSelections(step, selectedIds, optionTypes2) {
   return result;
 }
 
-// ../../utils/fomod-utils/dist/installer/files.js
+// utils/fomod-utils/dist/installer/files.js
 function expandFileItems(items, archiveFiles, packageRoot) {
   const byLower = new Map(archiveFiles.map((source) => [source.replace(/\\/g, "/").toLowerCase(), source]));
   const mappings = [];
@@ -1082,7 +1083,7 @@ function expandFileItems(items, archiveFiles, packageRoot) {
   }));
 }
 
-// ../../utils/fomod-utils/dist/installer/images.js
+// utils/fomod-utils/dist/installer/images.js
 var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 var MIME_BY_EXT = {
   png: "image/png",
@@ -1110,7 +1111,7 @@ async function loadImageDataUrl(imagePath, packageRoot, stagingPath, pathApi, fs
   }
 }
 
-// ../../utils/fomod-utils/dist/installer/run.js
+// utils/fomod-utils/dist/installer/run.js
 function flattenSelections(selections) {
   return new Set(Object.values(selections).flat());
 }
@@ -1159,20 +1160,24 @@ function isStoredSelectionValid(model, stored, depContext) {
   }
 }
 async function buildUiGroups(step, selectedIds, types, options) {
-  return Promise.all(step.groups.map(async (group) => ({
-    id: group.id,
-    name: group.name,
-    type: group.type,
-    options: await Promise.all(group.options.map(async (option) => ({
-      id: option.id,
-      name: option.name,
-      description: option.description,
-      imageDataUrl: await loadImageDataUrl(option.image, options.packageRoot, options.stagingPath, options.pathApi, options.fsApi),
-      type: types[option.id],
-      selected: selectedIds.has(option.id),
-      disabled: types[option.id] === "Required" || types[option.id] === "NotUsable" || group.type === "SelectAll"
-    })))
-  })));
+  return Promise.all(step.groups.map(async (group) => {
+    const isSingleSelect = group.type === "SelectExactlyOne" || group.type === "SelectAtMostOne";
+    const hasRequiredOption = group.options.some((option) => types[option.id] === "Required");
+    return {
+      id: group.id,
+      name: group.name,
+      type: group.type,
+      options: await Promise.all(group.options.map(async (option) => ({
+        id: option.id,
+        name: option.name,
+        description: option.description,
+        imageDataUrl: await loadImageDataUrl(option.image, options.packageRoot, options.stagingPath, options.pathApi, options.fsApi),
+        type: types[option.id],
+        selected: selectedIds.has(option.id),
+        disabled: types[option.id] === "Required" || types[option.id] === "NotUsable" || group.type === "SelectAll" || isSingleSelect && hasRequiredOption
+      })))
+    };
+  }));
 }
 function selectedOptions(model, selections) {
   const selected = flattenSelections(selections);
@@ -1312,7 +1317,7 @@ async function runFomod(options) {
   return { instructions, state };
 }
 
-// ../../utils/fomod-utils/dist/installer/register.js
+// utils/fomod-utils/dist/installer/register.js
 async function sha256(value) {
   const bytes = new TextEncoder().encode(value);
   const cryptoApi = globalThis.crypto?.subtle;
@@ -1391,7 +1396,7 @@ function registerFomodInstaller(contextValue, options) {
   });
 }
 
-// ../../utils/engine-utils/dist/bethesda/peVersion.js
+// utils/engine-utils/dist/bethesda/peVersion.js
 var import_node_fs4 = __toESM(require("node:fs"), 1);
 var import_node_path4 = __toESM(require("node:path"), 1);
 function readResourceDirectoryEntries(buf, dirOffset) {
@@ -1548,13 +1553,177 @@ async function readInstalledScriptExtenderVersion(gamePath, loaderExe) {
   return readPeFileVersion(import_node_path4.default.join(gamePath, loaderExe));
 }
 
-// ../../utils/engine-utils/dist/bethesda/plugins.js
-var import_node_fs6 = __toESM(require("node:fs"), 1);
-var import_node_path6 = __toESM(require("node:path"), 1);
+// utils/engine-utils/dist/bethesda/plugins.js
+var import_node_fs7 = __toESM(require("node:fs"), 1);
+var import_node_path7 = __toESM(require("node:path"), 1);
 
-// ../../utils/engine-utils/dist/bethesda/pluginParser.js
+// utils/engine-utils/dist/bethesda/archiveParser.js
 var import_node_fs5 = __toESM(require("node:fs"), 1);
 var import_node_path5 = __toESM(require("node:path"), 1);
+var ARCHIVE_HEADER_BYTES = 8;
+var ARCHIVE_SCAN_CONCURRENCY = 16;
+function parseBethesdaArchiveHeaderBuffer(buf, fileName) {
+  if (!Buffer.isBuffer(buf) || buf.length < ARCHIVE_HEADER_BYTES) {
+    return {
+      fileName,
+      format: "unknown",
+      version: 0,
+      parseFailed: true
+    };
+  }
+  let format = "unknown";
+  if (buf[0] === 66 && buf[1] === 83 && buf[2] === 65 && buf[3] === 0) {
+    format = "bsa";
+  } else if (buf.toString("ascii", 0, 4) === "BTDX") {
+    format = "ba2";
+  }
+  if (format === "unknown") {
+    return {
+      fileName,
+      format: "unknown",
+      version: 0,
+      parseFailed: true
+    };
+  }
+  const version = buf.readUInt32LE(4);
+  return {
+    fileName,
+    format,
+    version
+  };
+}
+async function parseBethesdaArchiveHeader(filePath) {
+  const fileName = import_node_path5.default.basename(filePath);
+  try {
+    const handle = await import_node_fs5.default.promises.open(filePath, "r");
+    try {
+      const buf = Buffer.alloc(ARCHIVE_HEADER_BYTES);
+      const { bytesRead } = await handle.read(buf, 0, ARCHIVE_HEADER_BYTES, 0);
+      return parseBethesdaArchiveHeaderBuffer(buf.subarray(0, bytesRead), fileName);
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return {
+      fileName,
+      format: "unknown",
+      version: 0,
+      parseFailed: true
+    };
+  }
+}
+function describeBethesdaArchiveOrigin(header) {
+  if (header.format === "bsa") {
+    if (header.version === 103)
+      return "\u4E0A\u53E4\u5377\u8F74 4 (Oblivion)";
+    if (header.version === 104)
+      return "\u4E0A\u53E4\u5377\u8F74 5 \u539F\u7248 (Skyrim LE) / \u8F90\u5C04 3 / \u65B0\u7EF4\u52A0\u65AF";
+    if (header.version === 105)
+      return "\u4E0A\u53E4\u5377\u8F74 5 \u7279\u522B\u7248 / \u5468\u5E74\u7248 (Skyrim SE/AE)";
+  } else if (header.format === "ba2") {
+    if (header.version === 1)
+      return "\u8F90\u5C04 4 / \u661F\u7A7A (BA2 v1)";
+    if (header.version === 2 || header.version === 3)
+      return "\u661F\u7A7A (Starfield)";
+    if (header.version === 7 || header.version === 8)
+      return "\u8F90\u5C04 4 \u6B21\u4E16\u4EE3\u7248 (Fallout 4 Next-Gen)";
+  }
+  return "\u5176\u4ED6\u6216\u672A\u77E5\u6E38\u620F";
+}
+function isBethesdaArchiveCompatible(header, profile) {
+  const supportedVersions = profile.supportedArchiveVersions;
+  if (!Array.isArray(supportedVersions) || supportedVersions.length === 0) {
+    return { compatible: true };
+  }
+  const expectedFormat = profile.archiveExtension === ".bsa" ? "bsa" : "ba2";
+  const expectedUpper = expectedFormat.toUpperCase();
+  const expectedVersionsText = supportedVersions.join("/");
+  if (header.parseFailed || header.format === "unknown") {
+    return {
+      compatible: false,
+      badgeLabel: `${expectedUpper} \u5934\u5F02\u5E38`,
+      reason: `${header.fileName} \u5F52\u6863\u5934\u65E0\u6548\u6216\u5DF2\u635F\u574F\uFF08${profile.shortName} \u9700\u8981 ${expectedUpper} v${expectedVersionsText}\uFF09\uFF0C\u52A0\u8F7D\u53EF\u80FD\u5BFC\u81F4\u6E38\u620F\u95EA\u9000`
+    };
+  }
+  const actualUpper = header.format.toUpperCase();
+  if (header.format !== expectedFormat) {
+    return {
+      compatible: false,
+      badgeLabel: `${actualUpper} \u683C\u5F0F\u4E0D\u517C\u5BB9`,
+      reason: `${header.fileName} \u4E3A ${actualUpper} v${header.version}\uFF08\u9002\u7528\u4E8E${describeBethesdaArchiveOrigin(header)}\uFF09\uFF0C\u800C ${profile.shortName} \u4EC5\u652F\u6301 ${expectedUpper} v${expectedVersionsText}\uFF0C\u52A0\u8F7D\u4F1A\u5BFC\u81F4\u6E38\u620F\u95EA\u9000`
+    };
+  }
+  if (!supportedVersions.includes(header.version)) {
+    return {
+      compatible: false,
+      badgeLabel: `${expectedUpper} v${header.version} \u4E0D\u517C\u5BB9`,
+      reason: `${header.fileName} \u4E3A ${expectedUpper} v${header.version}\uFF08\u9002\u7528\u4E8E${describeBethesdaArchiveOrigin(header)}\uFF09\uFF0C\u4E0E ${profile.shortName} \u4E0D\u517C\u5BB9\uFF08\u9700\u8981 ${expectedUpper} v${expectedVersionsText}\uFF09\uFF0C\u52A0\u8F7D\u4F1A\u5BFC\u81F4\u6E38\u620F\u95EA\u9000`
+    };
+  }
+  return { compatible: true };
+}
+async function scanDataArchives(gamePath) {
+  const result = /* @__PURE__ */ new Map();
+  if (!gamePath)
+    return result;
+  const dataDir = import_node_path5.default.join(gamePath, "Data");
+  let entries;
+  try {
+    entries = await import_node_fs5.default.promises.readdir(dataDir, { withFileTypes: true });
+  } catch {
+    return result;
+  }
+  const archiveNames = entries.filter((entry) => {
+    if (!entry.isFile())
+      return false;
+    const ext = import_node_path5.default.extname(entry.name).toLowerCase();
+    return ext === ".bsa" || ext === ".ba2";
+  }).map((entry) => entry.name).sort((a, b) => a.localeCompare(b, "en"));
+  for (let start = 0; start < archiveNames.length; start += ARCHIVE_SCAN_CONCURRENCY) {
+    const batch = archiveNames.slice(start, start + ARCHIVE_SCAN_CONCURRENCY);
+    const headers = await Promise.all(batch.map((name) => parseBethesdaArchiveHeader(import_node_path5.default.join(dataDir, name))));
+    for (let i = 0; i < batch.length; i += 1) {
+      result.set(batch[i].toLowerCase(), headers[i]);
+    }
+  }
+  return result;
+}
+function findPluginAssociatedArchives(pluginFileName, archives) {
+  const pluginStem = import_node_path5.default.basename(pluginFileName, import_node_path5.default.extname(pluginFileName)).toLowerCase().normalize("NFC");
+  if (!pluginStem)
+    return [];
+  const matched = [];
+  for (const header of archives.values()) {
+    const archiveStem = import_node_path5.default.basename(header.fileName, import_node_path5.default.extname(header.fileName)).toLowerCase().normalize("NFC");
+    if (archiveStem === pluginStem || archiveStem.startsWith(`${pluginStem} - `)) {
+      matched.push(header);
+    }
+  }
+  return matched;
+}
+async function findIncompatibleDataArchives(profile, gamePath) {
+  if (!profile.supportedArchiveVersions?.length || !gamePath)
+    return [];
+  const archives = await scanDataArchives(gamePath);
+  const issues = [];
+  for (const header of archives.values()) {
+    if (isVanillaBethesdaArchive(profile, header.fileName))
+      continue;
+    const check = isBethesdaArchiveCompatible(header, profile);
+    if (!check.compatible) {
+      issues.push({
+        header,
+        badgeLabel: check.badgeLabel || "\u5F52\u6863\u4E0D\u517C\u5BB9",
+        reason: check.reason || `${header.fileName} \u5F52\u6863\u7248\u672C\u4E0D\u517C\u5BB9`
+      });
+    }
+  }
+  return issues;
+}
+
+// utils/engine-utils/dist/bethesda/pluginParser.js
+var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_path6 = __toESM(require("node:path"), 1);
 var TES4_HEADER_SIZE = 24;
 var FLAG_MASTER = 1;
 var FLAG_LOCALIZED = 128;
@@ -1568,7 +1737,7 @@ function readNullTerminatedString(buf, offset, length) {
   return buf.toString("utf8", offset, zero).trim();
 }
 function parseBethesdaPluginBuffer(buf, fileName, supportsEsl) {
-  const ext = import_node_path5.default.extname(fileName).toLowerCase();
+  const ext = import_node_path6.default.extname(fileName).toLowerCase();
   const fallbackMaster = ext === ".esm" || supportsEsl && ext === ".esl";
   const fallbackLight = supportsEsl && ext === ".esl";
   if (buf.length < TES4_HEADER_SIZE || buf.toString("ascii", 0, 4) !== "TES4") {
@@ -1650,8 +1819,8 @@ function parseBethesdaPluginBuffer(buf, fileName, supportsEsl) {
   };
 }
 async function parseBethesdaPluginHeader(filePath, supportsEsl) {
-  const fileName = import_node_path5.default.basename(filePath);
-  const ext = import_node_path5.default.extname(fileName).toLowerCase();
+  const fileName = import_node_path6.default.basename(filePath);
+  const ext = import_node_path6.default.extname(fileName).toLowerCase();
   const fallback = () => ({
     fileName,
     isMaster: ext === ".esm" || supportsEsl && ext === ".esl",
@@ -1667,7 +1836,7 @@ async function parseBethesdaPluginHeader(filePath, supportsEsl) {
     parseFailed: true
   });
   try {
-    const handle = await import_node_fs5.default.promises.open(filePath, "r");
+    const handle = await import_node_fs6.default.promises.open(filePath, "r");
     try {
       const probe = Buffer.alloc(TES4_HEADER_SIZE);
       const { bytesRead } = await handle.read(probe, 0, TES4_HEADER_SIZE, 0);
@@ -1691,12 +1860,12 @@ async function parseBethesdaPluginHeader(filePath, supportsEsl) {
   }
 }
 
-// ../../utils/engine-utils/dist/bethesda/plugins.js
+// utils/engine-utils/dist/bethesda/plugins.js
 var HEADER_COMMENT = "# Automatically generated by Heybox Mod Manager";
 var PLUGIN_EXTENSIONS_ESL = /* @__PURE__ */ new Set([".esm", ".esp", ".esl"]);
 var PLUGIN_EXTENSIONS_BASE = /* @__PURE__ */ new Set([".esm", ".esp"]);
 function isPluginFilename(fileName, supportsEsl) {
-  const ext = import_node_path6.default.extname(String(fileName || "")).toLowerCase();
+  const ext = import_node_path7.default.extname(String(fileName || "")).toLowerCase();
   return supportsEsl ? PLUGIN_EXTENSIONS_ESL.has(ext) : PLUGIN_EXTENSIONS_BASE.has(ext);
 }
 async function readNativePlugins(profile, gamePath) {
@@ -1715,7 +1884,7 @@ async function readNativePlugins(profile, gamePath) {
   for (const name of profile.nativePlugins)
     add(name);
   if (gamePath && profile.cccFile) {
-    const cccText = await readText(import_node_path6.default.join(gamePath, profile.cccFile));
+    const cccText = await readText(import_node_path7.default.join(gamePath, profile.cccFile));
     if (cccText) {
       for (const rawLine of cccText.replace(/^\uFEFF/, "").split(/\r?\n/)) {
         const line = rawLine.trim();
@@ -1727,7 +1896,7 @@ async function readNativePlugins(profile, gamePath) {
   }
   if (gamePath && profile.nativePluginPatterns && profile.nativePluginPatterns.length > 0) {
     try {
-      const files = await import_node_fs6.default.promises.readdir(import_node_path6.default.join(gamePath, "Data"));
+      const files = await import_node_fs7.default.promises.readdir(import_node_path7.default.join(gamePath, "Data"));
       for (const file of files.sort((a, b) => a.localeCompare(b, "en"))) {
         if (!isPluginFilename(file, profile.supportsEsl))
           continue;
@@ -1808,12 +1977,12 @@ async function writeBethesdaPluginLists(profile, gamePath, plugins, nativeSet) {
   await atomicWrite(loadOrderPath, loadOrderContent, "utf8");
   await atomicWrite(pluginsPath, pluginsContent, "latin1");
   if (profile.pluginTxtFormat === "original") {
-    const dataDir = import_node_path6.default.join(gamePath, "Data");
+    const dataDir = import_node_path7.default.join(gamePath, "Data");
     const baseEpoch = 946684800;
     const oneDay = 24 * 60 * 60;
     for (let index = 0; index < plugins.length; index += 1) {
       const mtime = baseEpoch + oneDay * index;
-      await import_node_fs6.default.promises.utimes(import_node_path6.default.join(dataDir, plugins[index].fileName), mtime, mtime).catch(() => void 0);
+      await import_node_fs7.default.promises.utimes(import_node_path7.default.join(dataDir, plugins[index].fileName), mtime, mtime).catch(() => void 0);
     }
   }
 }
@@ -1864,19 +2033,35 @@ async function readDiskPluginOrder(profile, gamePath) {
 }
 async function scanDataPlugins(profile, gamePath) {
   const result = /* @__PURE__ */ new Map();
-  const dataDir = import_node_path6.default.join(gamePath, "Data");
+  const dataDir = import_node_path7.default.join(gamePath, "Data");
   let entries;
   try {
-    entries = await import_node_fs6.default.promises.readdir(dataDir, { withFileTypes: true });
+    entries = await import_node_fs7.default.promises.readdir(dataDir, { withFileTypes: true });
   } catch {
     return result;
   }
   const pluginNames = entries.filter((entry) => entry.isFile() && isPluginFilename(entry.name, profile.supportsEsl)).map((entry) => entry.name).sort((a, b) => a.localeCompare(b, "en"));
-  const headers = await Promise.all(pluginNames.map((name) => parseBethesdaPluginHeader(import_node_path6.default.join(dataDir, name), profile.supportsEsl)));
+  const headers = await Promise.all(pluginNames.map((name) => parseBethesdaPluginHeader(import_node_path7.default.join(dataDir, name), profile.supportsEsl)));
   for (let i = 0; i < pluginNames.length; i += 1) {
     result.set(pluginNames[i].toLowerCase(), { fileName: pluginNames[i], header: headers[i] });
   }
   return result;
+}
+var KNOWN_DLC_LABELS = {
+  "dlcrobot.esm": "\u673A\u68B0\u519B\u56E2 DLC",
+  "dlcworkshop01.esm": "\u5E9F\u571F\u5DE5\u574A DLC",
+  "dlccoast.esm": "\u6E2F\u6E7E\u60CA\u9B42 DLC",
+  "dlcworkshop02.esm": "\u53D1\u660E\u5DE5\u574A DLC",
+  "dlcworkshop03.esm": "\u907F\u96BE\u6240\u79D1\u6280\u5DE5\u574A DLC",
+  "dlcnukaworld.esm": "\u6838\u5B50\u4E16\u754C DLC",
+  "dlcultrahighresolution.esm": "\u5B98\u65B9\u9AD8\u6E05\u6750\u8D28\u5305 DLC",
+  "dawnguard.esm": "\u9ECE\u660E\u5B88\u536B DLC",
+  "hearthfires.esm": "\u7089\u706B DLC",
+  "dragonborn.esm": "\u9F99\u88D4 DLC"
+};
+function formatMasterDisplayName(masterName) {
+  const alias = KNOWN_DLC_LABELS[masterName.toLowerCase()];
+  return alias ? `${masterName}\uFF08${alias}\uFF09` : masterName;
 }
 function analyzePluginLoadOrder(plugins, profile) {
   const result = /* @__PURE__ */ new Map();
@@ -1895,7 +2080,7 @@ function analyzePluginLoadOrder(plugins, profile) {
   let lightSlot = 0;
   for (let i = 0; i < plugins.length; i += 1) {
     const plugin = plugins[i];
-    const ext = import_node_path6.default.extname(plugin.fileName).toLowerCase();
+    const ext = import_node_path7.default.extname(plugin.fileName).toLowerCase();
     const isMaster = plugin.header?.isMaster ?? (ext === ".esm" || profile.supportsEsl && ext === ".esl");
     const isLight = plugin.header?.isLight ?? (profile.supportsEsl && ext === ".esl");
     const warnings = [];
@@ -1932,27 +2117,46 @@ function analyzePluginLoadOrder(plugins, profile) {
       }
     }
     const masters = plugin.header?.masterList || [];
-    if (plugin.enabled && masters.length > 0) {
-      const missing = [];
+    if (masters.length > 0 && (plugin.enabled || plugin.existsOnDisk && plugin.ownerEnabled)) {
+      const missingOnDisk = [];
+      const inactiveMasters = [];
       const outOfOrder = [];
       for (const masterName of masters) {
         const masterKey = masterName.toLowerCase();
-        if (!activeSet.has(masterKey)) {
-          missing.push(masterName);
-        } else {
-          const masterPos = positionByKey.get(masterKey);
-          if (masterPos !== void 0 && masterPos > i) {
-            outOfOrder.push(masterName);
+        if (!existingSet.has(masterKey)) {
+          missingOnDisk.push(masterName);
+        } else if (plugin.enabled) {
+          if (!activeSet.has(masterKey)) {
+            inactiveMasters.push(masterName);
+          } else {
+            const masterPos = positionByKey.get(masterKey);
+            if (masterPos !== void 0 && masterPos > i) {
+              outOfOrder.push(masterName);
+            }
           }
         }
       }
-      if (missing.length > 0) {
-        badges.push({ label: "\u7F3A\u5C11\u524D\u7F6E", tone: "danger", title: `\u7F3A\u5C11\u6216\u672A\u542F\u7528\u524D\u7F6E\u4E3B\u6587\u4EF6\uFF1A${missing.join(", ")}` });
-        warnings.push(`\u7F3A\u5C11\u524D\u7F6E\uFF1A${missing.join(", ")}`);
-      }
-      if (outOfOrder.length > 0) {
-        badges.push({ label: "\u987A\u5E8F\u5F02\u5E38", tone: "warning", title: `\u4F9D\u8D56\u9879\u4F4D\u4E8E\u672C\u63D2\u4EF6\u4E4B\u540E\uFF1A${outOfOrder.join(", ")}` });
-        warnings.push(`\u5FC5\u987B\u6392\u5728 ${outOfOrder.join(", ")} \u4E4B\u540E`);
+      if (!plugin.enabled) {
+        if (missingOnDisk.length > 0) {
+          const formatted = missingOnDisk.map(formatMasterDisplayName).join(", ");
+          badges.push({
+            label: "\u7F3A\u5C11\u524D\u7F6E",
+            tone: "danger",
+            title: `\u7F3A\u5C11\u524D\u7F6E\u4E3B\u6587\u4EF6\uFF1A${formatted}\uFF08\u6E38\u620F\u542F\u52A8\u65F6\u4F1A\u81EA\u52A8\u7981\u7528\uFF09`
+          });
+          warnings.push(`\u7F3A\u5C11\u524D\u7F6E\uFF1A${formatted}\uFF08\u7F3A\u5C11\u4E3B\u6587\u4EF6\uFF0C\u6E38\u620F\u542F\u52A8\u65F6\u4F1A\u81EA\u52A8\u7981\u7528\uFF09`);
+        }
+      } else {
+        const missing = [...missingOnDisk, ...inactiveMasters];
+        if (missing.length > 0) {
+          const formatted = missing.map(formatMasterDisplayName).join(", ");
+          badges.push({ label: "\u7F3A\u5C11\u524D\u7F6E", tone: "danger", title: `\u7F3A\u5C11\u6216\u672A\u542F\u7528\u524D\u7F6E\u4E3B\u6587\u4EF6\uFF1A${formatted}` });
+          warnings.push(`\u7F3A\u5C11\u524D\u7F6E\uFF1A${formatted}`);
+        }
+        if (outOfOrder.length > 0) {
+          badges.push({ label: "\u987A\u5E8F\u5F02\u5E38", tone: "warning", title: `\u4F9D\u8D56\u9879\u4F4D\u4E8E\u672C\u63D2\u4EF6\u4E4B\u540E\uFF1A${outOfOrder.join(", ")}` });
+          warnings.push(`\u5FC5\u987B\u6392\u5728 ${outOfOrder.join(", ")} \u4E4B\u540E`);
+        }
       }
     }
     if (profile.minPluginRevision && plugin.header && !plugin.header.parseFailed && plugin.header.formVersion > 0 && plugin.header.formVersion < profile.minPluginRevision) {
@@ -1965,6 +2169,21 @@ function analyzePluginLoadOrder(plugins, profile) {
     }
     if (plugin.header?.parseFailed && plugin.existsOnDisk) {
       badges.push({ label: "\u5934\u89E3\u6790\u5931\u8D25", tone: "warning", title: "\u65E0\u6CD5\u89E3\u6790 TES4 \u63D2\u4EF6\u5934" });
+    }
+    if (!plugin.native && Array.isArray(plugin.archives) && plugin.archives.length > 0 && profile.supportedArchiveVersions?.length) {
+      const seenBadgeLabels = /* @__PURE__ */ new Set();
+      for (const archive of plugin.archives) {
+        const compat = isBethesdaArchiveCompatible(archive, profile);
+        if (compat.compatible)
+          continue;
+        const label = compat.badgeLabel || "\u5F52\u6863\u4E0D\u517C\u5BB9";
+        const reason = compat.reason || `${archive.fileName} \u5F52\u6863\u7248\u672C\u4E0D\u517C\u5BB9`;
+        if (!seenBadgeLabels.has(label)) {
+          seenBadgeLabels.add(label);
+          badges.push({ label, tone: "danger", title: reason });
+        }
+        warnings.push(`\u5173\u8054\u5F52\u6863 ${reason}`);
+      }
     }
     result.set(plugin.id, {
       indexLabel,
@@ -2091,9 +2310,13 @@ function autoSortPlugins(plugins, nativeOrder) {
   return [...natives, ...sortedMasters, ...sortedRegulars];
 }
 
-// ../../utils/engine-utils/dist/bethesda/installers.js
+// utils/engine-utils/dist/bethesda/installers.js
 var DEFAULT_FOMM_VERSION = "0.65.21";
 var INSTALL_CANCELLED = "\u7528\u6237\u53D6\u6D88\u5B89\u88C5";
+var ARCHIVE_ROOT_CANCELLED_CODE = "ARCHIVE_ROOT_CANCELLED";
+function createInstallCancelledError() {
+  return Object.assign(new Error(INSTALL_CANCELLED), { code: ARCHIVE_ROOT_CANCELLED_CODE });
+}
 var BETHESDA_STOP_FOLDERS = /* @__PURE__ */ new Set([
   "meshes",
   "textures",
@@ -2259,7 +2482,7 @@ function getMergeableIniSet(profile) {
   return new Set(names.map((name) => name.toLowerCase()));
 }
 function makeCopy(source, destination, ignoreConflictSet, options) {
-  const baseLower = import_node_path7.default.posix.basename(normalizeSlash(destination)).toLowerCase();
+  const baseLower = import_node_path8.default.posix.basename(normalizeSlash(destination)).toLowerCase();
   const overwrite = options?.overwrite || ignoreConflictSet.has(baseLower);
   return {
     type: "copy",
@@ -2307,12 +2530,12 @@ function normalizeExtenderVersionForFomod(rawVersion, profile) {
 }
 async function fileExistsCaseInsensitive(targetPath) {
   try {
-    return (await import_node_fs7.default.promises.stat(targetPath)).isFile();
+    return (await import_node_fs8.default.promises.stat(targetPath)).isFile();
   } catch {
     try {
-      const dir = import_node_path7.default.dirname(targetPath);
-      const expected = import_node_path7.default.basename(targetPath).toLowerCase();
-      const entries = await import_node_fs7.default.promises.readdir(dir);
+      const dir = import_node_path8.default.dirname(targetPath);
+      const expected = import_node_path8.default.basename(targetPath).toLowerCase();
+      const entries = await import_node_fs8.default.promises.readdir(dir);
       return entries.some((name) => name.toLowerCase() === expected);
     } catch {
       return false;
@@ -2329,15 +2552,15 @@ async function resolveBethesdaFomodDependencies(profile, gamePath, filePaths) {
   const [nativePlugins, diskOrder, gameVersion, rawExtenderVersion, extenderDlls] = await Promise.all([
     readNativePlugins(profile, gamePath),
     readDiskPluginOrder(profile, gamePath),
-    readPeFileVersion(import_node_path7.default.join(gamePath, profile.executable)),
+    readPeFileVersion(import_node_path8.default.join(gamePath, profile.executable)),
     readInstalledScriptExtenderVersion(gamePath, profile.scriptExtender.loaderExe),
     detectInstalledScriptExtenderDlls(gamePath, profile.scriptExtender.dllPrefix)
   ]);
   const nativeSet = new Set(nativePlugins);
-  const dataDir = import_node_path7.default.join(gamePath, "Data");
+  const dataDir = import_node_path8.default.join(gamePath, "Data");
   let dataEntriesLower;
   try {
-    const names = await import_node_fs7.default.promises.readdir(dataDir);
+    const names = await import_node_fs8.default.promises.readdir(dataDir);
     dataEntriesLower = new Set(names.map((name) => name.toLowerCase()));
   } catch {
     dataEntriesLower = /* @__PURE__ */ new Set();
@@ -2355,7 +2578,7 @@ async function resolveBethesdaFomodDependencies(profile, gamePath, filePaths) {
     if (isTopLevelDataFile) {
       existsInData = dataEntriesLower.has(lowerName);
     } else {
-      existsInData = await fileExistsCaseInsensitive(import_node_path7.default.join(dataDir, ...strippedData.split("/")));
+      existsInData = await fileExistsCaseInsensitive(import_node_path8.default.join(dataDir, ...strippedData.split("/")));
     }
     if (existsInData) {
       if (isTopLevelDataFile && isPluginFilename(strippedData, profile.supportsEsl)) {
@@ -2371,12 +2594,12 @@ async function resolveBethesdaFomodDependencies(profile, gamePath, filePaths) {
       }
       continue;
     }
-    const existsInRoot = await fileExistsCaseInsensitive(import_node_path7.default.join(gamePath, ...clean.split("/")));
+    const existsInRoot = await fileExistsCaseInsensitive(import_node_path8.default.join(gamePath, ...clean.split("/")));
     files[requested] = existsInRoot ? "Active" : "Missing";
   }
   let extenderVersion = normalizeExtenderVersionForFomod(rawExtenderVersion, profile);
   if (!extenderVersion) {
-    const loaderExists = await fileExistsCaseInsensitive(import_node_path7.default.join(gamePath, profile.scriptExtender.loaderExe));
+    const loaderExists = await fileExistsCaseInsensitive(import_node_path8.default.join(gamePath, profile.scriptExtender.loaderExe));
     if (loaderExists || extenderDlls.length > 0) {
       extenderVersion = profile.scriptExtender.fomodTag === "skse" ? "2.0.0" : "0.6.0";
     }
@@ -2413,7 +2636,7 @@ function transformBethesdaFomodInstructions(instructions, profile, myGamesDir) {
       continue;
     }
     if (myGamesDir && !rawDest.includes("/") && mergeableInis.has(rawDest.toLowerCase())) {
-      output.push(makeCopy(instruction.source, import_node_path7.default.join(myGamesDir, rawDest), ignoreConflictSet, { mutable: true, overwrite: true }));
+      output.push(makeCopy(instruction.source, import_node_path8.default.join(myGamesDir, rawDest), ignoreConflictSet, { mutable: true, overwrite: true }));
       continue;
     }
     output.push(makeCopy(instruction.source, normalizeDataRelativePath(rawDest), ignoreConflictSet));
@@ -2754,7 +2977,7 @@ function buildBethesdaDataInstructions(files, profile, options) {
     const wrapperPrefix = chosen.explicitData ? prefix.slice(0, -1) : prefix;
     for (const entry of entries) {
       if (entry.segments.length === wrapperPrefix.length + 1 && wrapperPrefix.every((seg, idx) => entry.lowerSegments[idx] === seg) && mergeableInis.has(entry.baseLower)) {
-        pushUnique(makeCopy(entry.source, import_node_path7.default.join(options.myGamesDir, entry.segments[entry.segments.length - 1]), ignoreConflictSet, { mutable: true, overwrite: true }));
+        pushUnique(makeCopy(entry.source, import_node_path8.default.join(options.myGamesDir, entry.segments[entry.segments.length - 1]), ignoreConflictSet, { mutable: true, overwrite: true }));
       }
     }
   }
@@ -2796,13 +3019,209 @@ function buildBethesdaFallbackInstructions(files, profile, myGamesDir) {
     if (rel.length === 0)
       continue;
     if (myGamesDir && rel.length === 1 && mergeableInis.has(entry.baseLower)) {
-      instructions.push(makeCopy(entry.source, import_node_path7.default.join(myGamesDir, rel[0]), ignoreConflictSet, { mutable: true, overwrite: true }));
+      instructions.push(makeCopy(entry.source, import_node_path8.default.join(myGamesDir, rel[0]), ignoreConflictSet, { mutable: true, overwrite: true }));
       continue;
     }
     const dest = isKnownRootFilePath(rel.join("/"), profile) ? rel.join("/") : `Data/${rel.join("/")}`;
     instructions.push(makeCopy(entry.source, dest, ignoreConflictSet));
   }
   return instructions;
+}
+function computeArchiveFilesFingerprint(files) {
+  const normalized = parseArchiveEntries(files).map((entry) => entry.relative.toLowerCase()).sort();
+  return import_node_crypto2.default.createHash("sha1").update(normalized.join("\n")).digest("hex");
+}
+function detectSingleWrapperPrefix(entries) {
+  if (entries.length === 0 || !entries.every((entry) => entry.segments.length > 1))
+    return "";
+  const firstLower = entries[0].lowerSegments[0];
+  if (entries.every((entry) => entry.lowerSegments[0] === firstLower)) {
+    return entries[0].segments[0];
+  }
+  return "";
+}
+function shouldPromptBethesdaArchiveRoot(files, profile, myGamesDir) {
+  const entries = parseArchiveEntries(files);
+  if (entries.length === 0)
+    return false;
+  const mergeableInis = getMergeableIniSet(profile);
+  const stripLen = detectSingleWrapperPrefix(entries) ? 1 : 0;
+  for (const entry of entries) {
+    const rel = entry.segments.slice(stripLen);
+    if (rel.length === 0)
+      continue;
+    if (myGamesDir && rel.length === 1 && mergeableInis.has(entry.baseLower))
+      continue;
+    if (isKnownRootFilePath(rel.join("/"), profile))
+      continue;
+    return true;
+  }
+  return false;
+}
+function normalizeSelectedArchiveFiles(raw) {
+  if (!Array.isArray(raw))
+    return void 0;
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of raw) {
+    if (typeof item !== "string")
+      continue;
+    const normalized = normalizeArchiveEntryPath(item);
+    if (!normalized)
+      continue;
+    const key = normalized.toLowerCase();
+    if (seen.has(key))
+      continue;
+    seen.add(key);
+    out.push(normalized);
+  }
+  return out;
+}
+function buildBethesdaCustomRootInstructions(files, profile, selection, myGamesDir) {
+  const entries = parseArchiveEntries(files);
+  const ignoreConflictSet = getIgnoreConflictSet(profile);
+  const mergeableInis = getMergeableIniSet(profile);
+  const normalizedPrefix = normalizeArchiveEntryPath(selection.prefix || "") || "";
+  const prefixLower = normalizedPrefix ? `${normalizedPrefix.toLowerCase()}/` : "";
+  const targetId = selection.targetId === "gameRoot" ? "gameRoot" : "data";
+  const normalizedSelected = normalizeSelectedArchiveFiles(selection.selectedFiles);
+  const selectedLowerSet = normalizedSelected ? new Set(normalizedSelected.map((file) => file.toLowerCase())) : null;
+  const instructions = [];
+  let prefixCandidateCount = 0;
+  const matchedSelectedFiles = [];
+  for (const entry of entries) {
+    let relPath = entry.relative;
+    if (normalizedPrefix) {
+      if (!entry.relative.toLowerCase().startsWith(prefixLower))
+        continue;
+      relPath = entry.relative.slice(normalizedPrefix.length + 1);
+    }
+    const relSegments = relPath.split("/").filter(Boolean);
+    if (relSegments.length === 0)
+      continue;
+    prefixCandidateCount += 1;
+    if (selectedLowerSet && !selectedLowerSet.has(entry.relative.toLowerCase())) {
+      continue;
+    }
+    matchedSelectedFiles.push(entry.relative);
+    if (targetId === "data" && myGamesDir && relSegments.length === 1 && mergeableInis.has(entry.baseLower)) {
+      instructions.push(makeCopy(entry.source, import_node_path8.default.join(myGamesDir, relSegments[0]), ignoreConflictSet, { mutable: true, overwrite: true }));
+      continue;
+    }
+    const destination = targetId === "gameRoot" ? relSegments.join("/") : `Data/${relSegments.join("/")}`;
+    instructions.push(makeCopy(entry.source, destination, ignoreConflictSet));
+  }
+  if (instructions.length > 0) {
+    const isStrictSubset = Boolean(selectedLowerSet) && matchedSelectedFiles.length < prefixCandidateCount;
+    const stored = {
+      schemaVersion: 1,
+      filesFingerprint: computeArchiveFilesFingerprint(files),
+      prefix: normalizedPrefix,
+      targetId,
+      ...isStrictSubset ? { selectedFiles: matchedSelectedFiles } : null
+    };
+    instructions.push({
+      type: "attribute",
+      key: "archiveRoot",
+      value: stored
+    });
+  }
+  return instructions;
+}
+function parseStoredArchiveRoot(raw, expectedFingerprint) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return null;
+  const obj = raw;
+  if (obj.schemaVersion !== 1)
+    return null;
+  if (String(obj.filesFingerprint || "") !== expectedFingerprint)
+    return null;
+  const targetId = obj.targetId === "gameRoot" ? "gameRoot" : obj.targetId === "data" ? "data" : null;
+  if (!targetId)
+    return null;
+  let selectedFiles;
+  if (obj.selectedFiles !== void 0) {
+    const parsed = normalizeSelectedArchiveFiles(obj.selectedFiles);
+    if (!parsed || parsed.length === 0)
+      return null;
+    selectedFiles = parsed;
+  }
+  return {
+    prefix: normalizeArchiveEntryPath(String(obj.prefix || "")) || "",
+    targetId,
+    ...selectedFiles ? { selectedFiles } : null
+  };
+}
+async function chooseBethesdaArchiveRoot(runtime, profile, files, installOptions) {
+  const entries = parseArchiveEntries(files);
+  if (entries.length === 0)
+    return null;
+  const fingerprint = computeArchiveFilesFingerprint(files);
+  const stored = parseStoredArchiveRoot(installOptions?.storedArchiveRoot, fingerprint);
+  if (stored) {
+    const testPrefixLower = stored.prefix ? `${stored.prefix.toLowerCase()}/` : "";
+    const selectedSet = stored.selectedFiles ? new Set(stored.selectedFiles.map((file) => file.toLowerCase())) : null;
+    const hasMatch = entries.some((entry) => {
+      const underPrefix = !stored.prefix || entry.relative.toLowerCase().startsWith(testPrefixLower);
+      if (!underPrefix)
+        return false;
+      return !selectedSet || selectedSet.has(entry.relative.toLowerCase());
+    });
+    if (hasMatch)
+      return stored;
+  }
+  const uiRequest = runtime.api?.util?.ui?.request;
+  if (typeof uiRequest !== "function")
+    return null;
+  const suggestedPrefix = detectSingleWrapperPrefix(entries);
+  const stopFolders = Array.from(/* @__PURE__ */ new Set([...BETHESDA_STOP_FOLDERS, ...profile.extraStopFolders || [], "data"]));
+  const rootFilenames = [
+    profile.executable,
+    ...profile.cccFile ? [profile.cccFile] : [],
+    ...ROOT_INJECTOR_FILENAMES
+  ].filter(Boolean);
+  try {
+    const response = await uiRequest({
+      type: "archive_root_select",
+      appid: profile.steamAppId,
+      title: `\u6307\u5B9A ${profile.shortName} \u6A21\u7EC4\u5B89\u88C5\u6839\u76EE\u5F55`,
+      description: "\u8BE5\u538B\u7F29\u5305\u672A\u6309\u6807\u51C6 Data \u76EE\u5F55\u7ED3\u6784\u6253\u5305\u3002\u8BF7\u5728\u5DE6\u4FA7\u52FE\u9009\u8981\u5B89\u88C5\u7684\u6587\u4EF6\u6216\u6587\u4EF6\u5939\uFF08\u70B9\u51FB\u6587\u4EF6\u5939\u53EF\u8BBE\u4E3A\u5B89\u88C5\u8D77\u70B9\uFF09\uFF0C\u5E76\u5728\u53F3\u4FA7\u786E\u8BA4\u5B89\u88C5\u76EE\u6807\u76EE\u5F55\u3002",
+      modName: String(installOptions?.mod?.name || ""),
+      files: entries.map((entry) => entry.relative),
+      suggestedPrefix,
+      // 游戏根目录由弹窗内置默认提供，适配器仅需注册额外目录（Bethesda 注册 Data 目录并设为默认）
+      targets: [
+        {
+          id: "data",
+          label: "Data \u76EE\u5F55\uFF08\u63A8\u8350\uFF09",
+          description: "\u7EDD\u5927\u591A\u6570\u6A21\u7EC4\u8D44\u6E90\u3001\u63D2\u4EF6\uFF08ESP/ESM/ESL\uFF09\u3001\u8D34\u56FE\u4E0E\u811A\u672C\u5E94\u5B89\u88C5\u5230\u6B64\u76EE\u5F55",
+          destPrefix: "Data"
+        }
+      ],
+      defaultTargetId: "data",
+      knownMarkers: {
+        folders: stopFolders,
+        extensions: Array.from(DATA_ROOT_FILE_EXTENSIONS),
+        rootFilenames
+      }
+    }, { timeoutMs: 10 * 60 * 1e3 });
+    if (!response || response.action === "unavailable")
+      return null;
+    if (!response.confirmed)
+      throw createInstallCancelledError();
+    const payload = response.payload && typeof response.payload === "object" ? response.payload : {};
+    const selectedFiles = normalizeSelectedArchiveFiles(payload.selectedFiles);
+    return {
+      prefix: normalizeArchiveEntryPath(String(payload.prefix ?? suggestedPrefix)) || "",
+      targetId: payload.targetId === "gameRoot" ? "gameRoot" : "data",
+      ...selectedFiles && selectedFiles.length > 0 ? { selectedFiles } : null
+    };
+  } catch (error) {
+    if (error?.code === ARCHIVE_ROOT_CANCELLED_CODE || error?.code === "MOD_CONFIGURATION_REQUIRED" || error?.message === INSTALL_CANCELLED) {
+      throw error;
+    }
+    return null;
+  }
 }
 async function chooseDataRootVariant(runtime, profile, candidates) {
   if (candidates.length <= 1)
@@ -2834,13 +3253,13 @@ async function chooseDataRootVariant(runtime, profile, candidates) {
     if (response.action === "unavailable")
       return candidates[0];
     if (!response.confirmed)
-      throw new Error(INSTALL_CANCELLED);
+      throw createInstallCancelledError();
     const payload = response.payload && typeof response.payload === "object" ? response.payload : {};
     const selectedIds = Array.isArray(payload.choiceIds) ? payload.choiceIds.map(String) : Array.isArray(payload.selectedChoiceIds) ? payload.selectedChoiceIds.map(String) : payload.choiceId ? [String(payload.choiceId)] : payload.selected ? [String(payload.selected)] : [];
     const matchedIdx = choices.findIndex((choice) => selectedIds.includes(choice.id));
     return matchedIdx >= 0 ? candidates[matchedIdx] : candidates[0];
   } catch (error) {
-    if (error?.message === INSTALL_CANCELLED)
+    if (error?.code === ARCHIVE_ROOT_CANCELLED_CODE || error?.message === INSTALL_CANCELLED)
       throw error;
     return candidates[0];
   }
@@ -2872,8 +3291,8 @@ function registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath,
     runtime.registerInstaller(typeId, installerPriority, (files, gameId) => ({
       supported: isTargetGame(gameId) && predicate(files),
       requiredFiles: []
-    }), async (files) => {
-      const result = await install(files);
+    }), async (files, _destinationPath, installOptions) => {
+      const result = await install(files, installOptions);
       if (!installerOptions?.skipGuard && guardInstructions) {
         await guardInstructions(result.instructions);
       }
@@ -2909,9 +3328,21 @@ function registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath,
       modTypeId: modTypes.data
     };
   });
-  registerTypedInstaller(modTypes.root, 100, 90, `${profile.shortName} Loose / INI Mod`, (files) => isBethesdaFallbackArchive(files, profile), async (files) => {
+  registerTypedInstaller(modTypes.root, 100, 90, `${profile.shortName} Loose / INI Mod`, (files) => isBethesdaFallbackArchive(files, profile), async (files, installOptions) => {
     const gamePath = await resolveGamePath();
     const myGamesDir = await resolveMyGamesDir(profile, gamePath);
+    if (shouldPromptBethesdaArchiveRoot(files, profile, myGamesDir)) {
+      const chosen = await chooseBethesdaArchiveRoot(runtime, profile, files, installOptions);
+      if (chosen) {
+        const customInstructions = buildBethesdaCustomRootInstructions(files, profile, chosen, myGamesDir);
+        if (customInstructions.length > 0) {
+          return {
+            instructions: customInstructions,
+            modTypeId: modTypes.root
+          };
+        }
+      }
+    }
     return {
       instructions: buildBethesdaFallbackInstructions(files, profile, myGamesDir),
       modTypeId: modTypes.root
@@ -2919,20 +3350,20 @@ function registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath,
   });
 }
 
-// ../../utils/engine-utils/dist/bethesda/loadOrder.js
-var import_node_path8 = __toESM(require("node:path"), 1);
+// utils/engine-utils/dist/bethesda/loadOrder.js
+var import_node_path9 = __toESM(require("node:path"), 1);
 var BETHESDA_LOAD_ORDER_PROVIDER_ID = "bethesda-plugins";
 var BETHESDA_PLUGINS_ATTRIBUTE = "bethesdaPluginFiles";
 var BETHESDA_SORT_ACTION_NAME = "sortBethesdaLoadOrder";
 var BETHESDA_DEPLOY_ACTION_NAME = "deployBethesdaLoadOrder";
 function extractTopLevelDataPlugin(rawDestination, gamePath, supportsEsl = true) {
   let dest = String(rawDestination || "").replace(/\\/g, "/");
-  if (import_node_path8.default.win32.isAbsolute(dest) || import_node_path8.default.posix.isAbsolute(dest)) {
+  if (import_node_path9.default.win32.isAbsolute(dest) || import_node_path9.default.posix.isAbsolute(dest)) {
     if (!gamePath)
       return null;
-    const pathImpl = /^[a-z]:[\\/]|^[/\\]{2}/i.test(gamePath) ? import_node_path8.default.win32 : import_node_path8.default.posix;
+    const pathImpl = /^[a-z]:[\\/]|^[/\\]{2}/i.test(gamePath) ? import_node_path9.default.win32 : import_node_path9.default.posix;
     dest = pathImpl.relative(gamePath, dest).replace(/\\/g, "/");
-    if (import_node_path8.default.win32.isAbsolute(dest) || import_node_path8.default.posix.isAbsolute(dest))
+    if (import_node_path9.default.win32.isAbsolute(dest) || import_node_path9.default.posix.isAbsolute(dest))
       return null;
   }
   const parts = dest.replace(/^\.\/+/, "").split("/").filter(Boolean);
@@ -2950,7 +3381,7 @@ function getModPluginNames(mod, supportsEsl) {
   const fromAttr = mod.metaInfo?.[BETHESDA_PLUGINS_ATTRIBUTE];
   if (Array.isArray(fromAttr)) {
     for (const raw of fromAttr) {
-      const name = import_node_path8.default.basename(String(raw || "").trim());
+      const name = import_node_path9.default.basename(String(raw || "").trim());
       if (name && isPluginFilename(name, supportsEsl)) {
         result.set(name.toLowerCase(), name);
       }
@@ -2970,7 +3401,7 @@ function formatPluginDisplayName(fileName, ownerModName) {
   const source = String(ownerModName || "").trim();
   if (!source)
     return fileName;
-  const stem = import_node_path8.default.basename(fileName, import_node_path8.default.extname(fileName)).toLowerCase();
+  const stem = import_node_path9.default.basename(fileName, import_node_path9.default.extname(fileName)).toLowerCase();
   if (source.toLowerCase() === fileName.toLowerCase() || source.toLowerCase() === stem)
     return fileName;
   return `${fileName}\uFF08\u6765\u81EA ${source}\uFF09`;
@@ -2978,8 +3409,11 @@ function formatPluginDisplayName(fileName, ownerModName) {
 async function deserializeBethesdaLoadOrder(context, profile, options) {
   const nativeOrder = await readNativePlugins(profile, context.gamePath);
   const nativeSet = new Set(nativeOrder);
-  const diskPlugins = await scanDataPlugins(profile, context.gamePath);
-  const diskOrder = await readDiskPluginOrder(profile, context.gamePath);
+  const [diskPlugins, diskOrder, dataArchives] = await Promise.all([
+    scanDataPlugins(profile, context.gamePath),
+    readDiskPluginOrder(profile, context.gamePath),
+    profile.supportedArchiveVersions?.length ? scanDataArchives(context.gamePath) : Promise.resolve(/* @__PURE__ */ new Map())
+  ]);
   const preferDisk = options?.preferDiskOrder === true;
   const ownerByPluginKey = /* @__PURE__ */ new Map();
   const sortedMods = [...context.mods].sort((a, b) => Number(b.enabled) - Number(a.enabled));
@@ -3032,6 +3466,7 @@ async function deserializeBethesdaLoadOrder(context, profile, options) {
       enabled,
       ownerEnabled: owner ? owner.enabled : true,
       header: disk.header,
+      ...!isNative && dataArchives.size > 0 ? { archives: findPluginAssociatedArchives(disk.fileName, dataArchives) } : null,
       existsOnDisk: true
     });
   }
@@ -3074,7 +3509,7 @@ async function deserializeBethesdaLoadOrder(context, profile, options) {
   const isRecordMaster = (record) => {
     if (record.header)
       return record.header.isMaster;
-    const ext = import_node_path8.default.extname(record.fileName).toLowerCase();
+    const ext = import_node_path9.default.extname(record.fileName).toLowerCase();
     return ext === ".esm" || profile.supportsEsl && ext === ".esl";
   };
   allRecords.sort((a, b) => {
@@ -3096,7 +3531,7 @@ async function deserializeBethesdaLoadOrder(context, profile, options) {
   return allRecords.map((record) => {
     const diag = diagnostics.get(record.id);
     const isMaster = isRecordMaster(record);
-    const isLight = record.header?.isLight ?? (profile.supportsEsl && import_node_path8.default.extname(record.fileName).toLowerCase() === ".esl");
+    const isLight = record.header?.isLight ?? (profile.supportsEsl && import_node_path9.default.extname(record.fileName).toLowerCase() === ".esl");
     const data = {
       fileName: record.fileName,
       native: record.native,
@@ -3218,11 +3653,29 @@ function registerBethesdaLoadOrder(runtime, profile, modTypes, resolveGamePath) 
   return { syncFromDisk };
 }
 
-// ../../utils/engine-utils/dist/bethesda/requirements.js
-var import_node_path9 = __toESM(require("node:path"), 1);
+// utils/engine-utils/dist/bethesda/requirements.js
+var import_node_path10 = __toESM(require("node:path"), 1);
 var BETHESDA_REQUIRED_MODS_CODE = "EXTENSION_REQUIRED_MODS_MISSING";
 function escapeRegExp(text2) {
   return text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function parsePositiveIdString(value) {
+  const clean = String(value ?? "").trim();
+  return /^[1-9]\d*$/.test(clean) && Number.isSafeInteger(Number(clean)) ? clean : void 0;
+}
+function parsePositiveIdStringList(values) {
+  if (!Array.isArray(values))
+    return [];
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const raw of values) {
+    const id = parsePositiveIdString(raw);
+    if (!id || seen.has(id))
+      continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
 }
 function needsScriptExtender(instructions, profile) {
   const xseDir = escapeRegExp(profile.scriptExtender.dataFolder);
@@ -3234,43 +3687,153 @@ function needsScriptExtender(instructions, profile) {
     return dllPattern.test(dest);
   });
 }
-function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePath) {
-  const rawModId = String(profile.scriptExtender.requirementModId || "").trim();
-  const requirementConfigured = /^[1-9]\d*$/.test(rawModId) && Number.isSafeInteger(Number(rawModId));
-  const getRequirementItems = () => requirementConfigured ? [{
-    key: profile.scriptExtender.id,
-    name: profile.scriptExtender.name,
-    modId: rawModId,
-    mod_id: rawModId,
+function buildOptionItem(opt, fallbackKey, profile, modTypes) {
+  const modId = parsePositiveIdString(opt.modId);
+  if (!modId)
+    return null;
+  const fileId = parsePositiveIdString(opt.fileId);
+  const fileIds = parsePositiveIdStringList(opt.fileIds);
+  return {
+    ...opt.id ? { id: opt.id } : null,
+    key: String(opt.key || opt.id || fallbackKey),
+    name: String(opt.name || opt.label || profile.scriptExtender.name),
+    ...opt.label ? { label: opt.label } : null,
+    ...opt.description ? { description: opt.description } : null,
+    ...opt.tag ? { tag: opt.tag } : null,
+    modId,
+    mod_id: modId,
+    ...fileId ? { fileId } : null,
+    ...fileIds.length > 0 ? { fileIds } : null,
     modType: modTypes.scriptExtender,
-    openModDetailDialog: profile.scriptExtender.openModDetailDialog === true,
-    requirement: "enabled"
-  }] : [];
+    openModDetailDialog: false,
+    requirement: opt.requirement === "installed" ? "installed" : "enabled",
+    ...opt.recommended === true ? { recommended: true } : null,
+    ...opt.defaultSelected === true ? { defaultSelected: true } : null,
+    ...opt.disabled === true ? { disabled: true } : null,
+    ...opt.disabledReason ? { disabledReason: opt.disabledReason } : null,
+    ...opt.kind ? { kind: opt.kind } : null,
+    ...opt.externalTool === true ? { externalTool: true } : null,
+    ...opt.requireFileSelection !== void 0 ? { requireFileSelection: opt.requireFileSelection } : null,
+    ...opt.fileSelectionMode ? { fileSelectionMode: opt.fileSelectionMode } : null,
+    ...opt.minFileSelect !== void 0 ? { minFileSelect: opt.minFileSelect } : null,
+    ...opt.maxFileSelect !== void 0 ? { maxFileSelect: opt.maxFileSelect } : null,
+    ...opt.url ? { url: opt.url } : null
+  };
+}
+function normalizeComplexConfig(config, profile, modTypes) {
+  if (!config) {
+    return { configured: false, mode: "simple", requirements: [], groups: [], allModIds: [] };
+  }
+  const groups = [];
+  const requirements = [];
+  const modIds = /* @__PURE__ */ new Set();
+  if (Array.isArray(config.groups)) {
+    config.groups.forEach((rawGroup, groupIdx) => {
+      const groupId = String(rawGroup.id || rawGroup.key || `${profile.scriptExtender.id}-group-${groupIdx}`);
+      const options = (Array.isArray(rawGroup.options) ? rawGroup.options : []).map((opt, optIdx) => buildOptionItem(opt, `${groupId}-${optIdx}`, profile, modTypes)).filter((item) => Boolean(item));
+      if (options.length === 0)
+        return;
+      for (const opt of options)
+        modIds.add(Number(opt.modId));
+      groups.push({
+        id: groupId,
+        ...rawGroup.title ? { title: rawGroup.title } : null,
+        ...rawGroup.description ? { description: rawGroup.description } : null,
+        selectionMode: rawGroup.selectionMode === "single" ? "single" : "multiple",
+        ...rawGroup.minSelect !== void 0 ? { minSelect: rawGroup.minSelect } : null,
+        ...rawGroup.maxSelect !== void 0 ? { maxSelect: rawGroup.maxSelect } : null,
+        ...rawGroup.required !== void 0 ? { required: rawGroup.required } : null,
+        options
+      });
+    });
+  }
+  if (Array.isArray(config.requirements)) {
+    config.requirements.forEach((rawOpt, optIdx) => {
+      const item = buildOptionItem(rawOpt, `${profile.scriptExtender.id}-${optIdx}`, profile, modTypes);
+      if (!item)
+        return;
+      modIds.add(Number(item.modId));
+      requirements.push(item);
+    });
+  }
+  return {
+    configured: groups.length > 0 || requirements.length > 0,
+    mode: config.mode || "complex",
+    ...config.title ? { title: config.title } : null,
+    ...config.description ? { description: config.description } : null,
+    ...config.selectionMode ? { selectionMode: config.selectionMode } : null,
+    ...config.minSelect !== void 0 ? { minSelect: config.minSelect } : null,
+    ...config.maxSelect !== void 0 ? { maxSelect: config.maxSelect } : null,
+    ...config.required !== void 0 ? { required: config.required } : null,
+    requirements,
+    groups,
+    allModIds: [...modIds]
+  };
+}
+function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePath) {
+  const complex = normalizeComplexConfig(profile.scriptExtender.requirementConfig, profile, modTypes);
+  const validSimpleModId = parsePositiveIdString(profile.scriptExtender.requirementModId);
+  const validSimpleFileId = parsePositiveIdString(profile.scriptExtender.requirementFileId);
+  const requirementConfigured = complex.configured || Boolean(validSimpleModId);
+  const getRequirementItems = () => {
+    if (complex.configured)
+      return complex.requirements;
+    if (!validSimpleModId)
+      return [];
+    return [{
+      key: profile.scriptExtender.id,
+      name: profile.scriptExtender.name,
+      modId: validSimpleModId,
+      mod_id: validSimpleModId,
+      ...validSimpleFileId ? { fileId: validSimpleFileId } : null,
+      modType: modTypes.scriptExtender,
+      openModDetailDialog: profile.scriptExtender.openModDetailDialog === true,
+      requirement: "enabled"
+    }];
+  };
+  const getRequirementGroups = () => complex.configured ? complex.groups : [];
+  const buildPayload = (gamePath) => {
+    const requirements = getRequirementItems();
+    const groups = getRequirementGroups();
+    return {
+      code: BETHESDA_REQUIRED_MODS_CODE,
+      ...complex.configured ? { mode: complex.mode } : null,
+      ...complex.title ? { title: complex.title } : null,
+      ...complex.description ? { description: complex.description } : null,
+      ...complex.selectionMode ? { selectionMode: complex.selectionMode } : null,
+      ...complex.minSelect !== void 0 ? { minSelect: complex.minSelect } : null,
+      ...complex.maxSelect !== void 0 ? { maxSelect: complex.maxSelect } : null,
+      ...complex.required !== void 0 ? { required: complex.required } : null,
+      gameId: profile.steamAppId,
+      gamePath,
+      requirements,
+      ...groups.length > 0 ? { groups } : null
+    };
+  };
   const getStatus = async (gamePath) => {
     const resolvedGamePath = String(gamePath || await resolveGamePath() || "");
-    const loaderPath = resolvedGamePath ? import_node_path9.default.join(resolvedGamePath, profile.scriptExtender.loaderExe) : "";
+    const loaderPath = resolvedGamePath ? import_node_path10.default.join(resolvedGamePath, profile.scriptExtender.loaderExe) : "";
     const installed = Boolean(loaderPath) && await isRegularFile(loaderPath);
+    const groups = installed ? [] : getRequirementGroups();
     return {
       installed,
       gamePath: resolvedGamePath,
       loaderPath,
       requirementConfigured,
-      requirements: installed ? [] : getRequirementItems()
+      requirements: installed ? [] : getRequirementItems(),
+      ...groups.length > 0 ? { groups } : null
     };
   };
   const getRequiredMods = async (gamePath) => {
     const status = await getStatus(gamePath);
     if (status.installed || !requirementConfigured)
       return status;
+    const payload = buildPayload(status.gamePath);
     return {
       ...status,
+      ...payload.mode ? { mode: payload.mode } : null,
       code: BETHESDA_REQUIRED_MODS_CODE,
-      requirement: {
-        code: BETHESDA_REQUIRED_MODS_CODE,
-        gameId: profile.steamAppId,
-        gamePath: status.gamePath,
-        requirements: status.requirements
-      }
+      requirement: payload
     };
   };
   const assertInstalledForInstructions = async (instructions) => {
@@ -3281,22 +3844,21 @@ function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePa
       return;
     throw Object.assign(new Error(`\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 ${profile.scriptExtender.name}\uFF0C\u518D\u542F\u7528\u5305\u542B ${profile.scriptExtender.shortName} DLL \u63D2\u4EF6\u7684 Mod\u3002`), {
       code: BETHESDA_REQUIRED_MODS_CODE,
-      result: {
-        code: BETHESDA_REQUIRED_MODS_CODE,
-        gameId: profile.steamAppId,
-        gamePath: status.gamePath,
-        requirements: status.requirements
-      }
+      result: buildPayload(status.gamePath)
     });
   };
-  const getLocalModFeatures = () => getRequirementItems().map((item) => ({
-    modId: Number(item.modId),
-    marked: true,
-    mark: { type: "prerequisite", label: "\u524D\u7F6E\u6846\u67B6" }
-  }));
+  const getLocalModFeatures = () => {
+    const modIds = complex.configured ? complex.allModIds : validSimpleModId ? [Number(validSimpleModId)] : [];
+    return modIds.map((modId) => ({
+      modId,
+      marked: true,
+      mark: { type: "prerequisite", label: "\u524D\u7F6E\u6846\u67B6" }
+    }));
+  };
   return {
     requirementConfigured,
     getRequirementItems,
+    getRequirementGroups,
     getStatus,
     getRequiredMods,
     assertInstalledForInstructions,
@@ -3304,8 +3866,8 @@ function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePa
   };
 }
 
-// ../../utils/engine-utils/dist/bethesda/tools.js
-var import_node_path10 = __toESM(require("node:path"), 1);
+// utils/engine-utils/dist/bethesda/tools.js
+var import_node_path11 = __toESM(require("node:path"), 1);
 var BETHESDA_ENABLE_ARCHIVE_INVALIDATION_ACTION = "enableBethesdaArchiveInvalidation";
 function modHasPathMatching(mod, pattern) {
   const deployed = mod.deployedPaths;
@@ -3313,7 +3875,10 @@ function modHasPathMatching(mod, pattern) {
     return false;
   return deployed.some((rel) => pattern.test(normalizeSlash(rel)));
 }
-async function resolveExternalToolExecutable(spec, gamePath) {
+async function resolveExternalToolExecutable(spec, gamePath, customExecutablePath) {
+  const custom = String(customExecutablePath || "").trim();
+  if (custom && await isRegularFile(custom))
+    return custom;
   for (const template of spec.candidatePaths) {
     const candidate = expandPathTemplate(template, gamePath);
     if (await isRegularFile(candidate))
@@ -3337,11 +3902,29 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
     return;
   const xse = profile.scriptExtender;
   const xsePluginPattern = new RegExp(`(?:^|/)data/${xse.dataFolder}/plugins/.*\\.dll$`, "i");
+  const xseModId = String(xse.requirementModId || "").trim();
+  const xseFileId = String(xse.requirementFileId || "").trim();
   runtime.registerModTool({
     id: xse.id,
     title: `${xse.shortName} \u542F\u52A8\u6E38\u620F`,
+    tier: "core",
+    downloadUrl: xse.website,
+    .../^\d+$/.test(xseModId) ? {
+      installMod: {
+        source: "heybox",
+        modId: xseModId,
+        .../^\d+$/.test(xseFileId) ? { fileId: xseFileId } : null
+      }
+    } : null,
     executable: async (context) => {
-      const loaderPath = import_node_path10.default.join(context.gamePath, xse.loaderExe);
+      const customPath = String(context.customExecutablePath || "").trim();
+      if (customPath && await isRegularFile(customPath)) {
+        return {
+          path: customPath,
+          cwd: import_node_path11.default.dirname(customPath)
+        };
+      }
+      const loaderPath = import_node_path11.default.join(context.gamePath, xse.loaderExe);
       if (!await isRegularFile(loaderPath)) {
         throw new Error(`\u672A\u68C0\u6D4B\u5230 ${xse.loaderExe}\uFF0C\u8BF7\u5148\u5B89\u88C5 ${xse.name}\uFF08${xse.website}\uFF09`);
       }
@@ -3351,14 +3934,19 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
       };
     },
     status: async (context) => {
-      const loaderPath = import_node_path10.default.join(context.gamePath, xse.loaderExe);
-      const [installed, gameVersion, extenderVersion, dlls, archiveStatus] = await Promise.all([
-        isRegularFile(loaderPath),
-        readPeFileVersion(import_node_path10.default.join(context.gamePath, profile.executable)),
+      const customPath = String(context.customExecutablePath || "").trim();
+      const defaultLoaderPath = import_node_path11.default.join(context.gamePath, xse.loaderExe);
+      const [customInstalled, defaultInstalled, gameVersion, extenderVersion, dlls, archiveStatus, incompatibleArchives] = await Promise.all([
+        customPath ? isRegularFile(customPath) : Promise.resolve(false),
+        isRegularFile(defaultLoaderPath),
+        readPeFileVersion(import_node_path11.default.join(context.gamePath, profile.executable)),
         readInstalledScriptExtenderVersion(context.gamePath, xse.loaderExe),
         detectInstalledScriptExtenderDlls(context.gamePath, xse.dllPrefix),
-        getArchiveInvalidationStatus(profile, context.gamePath)
+        getArchiveInvalidationStatus(profile, context.gamePath),
+        findIncompatibleDataArchives(profile, context.gamePath)
       ]);
+      const resolvedLoaderPath = customInstalled ? customPath : defaultInstalled ? defaultLoaderPath : void 0;
+      const installed = Boolean(resolvedLoaderPath);
       const enabledXsePluginMods = context.mods.filter((mod) => mod.enabled && modHasPathMatching(mod, xsePluginPattern));
       const warnings = [];
       const actions = [];
@@ -3381,10 +3969,15 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
       if (!installed && enabledXsePluginMods.length > 0) {
         warnings.push(`\u5F53\u524D\u6709 ${enabledXsePluginMods.length} \u4E2A\u5DF2\u542F\u7528 Mod \u5305\u542B ${xse.shortName} DLL \u63D2\u4EF6\uFF0C\u5FC5\u987B\u5B89\u88C5\u5E76\u901A\u8FC7 ${xse.shortName} \u542F\u52A8\u624D\u4F1A\u751F\u6548`);
       }
+      if (incompatibleArchives.length > 0) {
+        const preview = incompatibleArchives.slice(0, 3).map((item) => item.reason).join("\uFF1B");
+        const extraCount = incompatibleArchives.length - 3;
+        warnings.push(extraCount > 0 ? `\u68C0\u6D4B\u5230 ${incompatibleArchives.length} \u4E2A\u4E0D\u517C\u5BB9\u7684\u5F52\u6863\u6587\u4EF6\uFF08\u53EF\u80FD\u5BFC\u81F4\u95EA\u9000\uFF09\uFF1A${preview} \u7B49` : `\u68C0\u6D4B\u5230\u4E0D\u517C\u5BB9\u7684\u5F52\u6863\u6587\u4EF6\uFF08\u53EF\u80FD\u5BFC\u81F4\u95EA\u9000\uFF09\uFF1A${preview}`);
+      }
       let summary;
       if (installed) {
         const versionHint = gameVersion ? `\uFF08\u6E38\u620F v${gameVersion}\uFF09` : "";
-        summary = versionMatched ? `\u5DF2\u68C0\u6D4B\u5230 ${xse.loaderExe}${versionHint}\uFF0C\u542F\u52A8\u524D\u5C06\u81EA\u52A8\u540C\u6B65\u63D2\u4EF6\u52A0\u8F7D\u987A\u5E8F` : `\u5DF2\u68C0\u6D4B\u5230 ${xse.loaderExe}\uFF0C\u4F46\u7248\u672C\u4E0E\u6E38\u620F\u4E3B\u7A0B\u5E8F\u4E0D\u5339\u914D`;
+        summary = versionMatched ? `\u901A\u8FC7 ${xse.shortName} \u542F\u52A8\u6E38\u620F${versionHint}\uFF0C\u542F\u52A8\u524D\u5C06\u81EA\u52A8\u540C\u6B65\u63D2\u4EF6\u52A0\u8F7D\u987A\u5E8F` : `${xse.shortName} \u7248\u672C\u4E0E\u6E38\u620F\u4E3B\u7A0B\u5E8F\u4E0D\u5339\u914D`;
       } else {
         summary = `\u672A\u5B89\u88C5 ${xse.name}\uFF0C\u5982\u9700\u4F7F\u7528\u811A\u672C\u6269\u5C55\u7C7B Mod \u8BF7\u5C06 ${xse.shortName} \u5B89\u88C5\u5230\u6E38\u620F\u6839\u76EE\u5F55\uFF08${xse.website}\uFF09`;
       }
@@ -3393,6 +3986,7 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
         attention: warnings.length > 0,
         message: summary,
         summary,
+        ...resolvedLoaderPath ? { executablePath: resolvedLoaderPath } : null,
         ...warnings.length > 0 ? { warnings } : null,
         ...actions.length > 0 ? { actions } : null,
         ...gameVersion ? { gameVersion } : null,
@@ -3411,25 +4005,28 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
     runtime.registerModTool({
       id: spec.id,
       title: spec.title,
+      tier: spec.tier ?? "optional",
+      ...spec.downloadUrl ? { downloadUrl: spec.downloadUrl } : null,
+      ...spec.installMod ? { installMod: spec.installMod } : null,
       executable: async (context) => {
-        const found = await resolveExternalToolExecutable(spec, context.gamePath);
+        const found = await resolveExternalToolExecutable(spec, context.gamePath, context.customExecutablePath);
         if (!found) {
           throw new Error(`\u672A\u68C0\u6D4B\u5230 ${spec.title}\uFF0C\u8BF7\u5148\u5B89\u88C5\u5E76\u786E\u8BA4\u5176\u4F4D\u4E8E\u6E38\u620F\u76EE\u5F55\u6216\u9ED8\u8BA4\u5B89\u88C5\u8DEF\u5F84`);
         }
         return {
           path: found,
-          cwd: import_node_path10.default.dirname(found)
+          cwd: import_node_path11.default.dirname(found)
         };
       },
       status: async (context) => {
-        const found = await resolveExternalToolExecutable(spec, context.gamePath);
+        const found = await resolveExternalToolExecutable(spec, context.gamePath, context.customExecutablePath);
         const installed = Boolean(found);
         const relevantEnabled = spec.relevantFilePattern ? context.mods.some((mod) => mod.enabled && modHasPathMatching(mod, spec.relevantFilePattern)) : false;
         const warnings = [];
         if (!installed && relevantEnabled) {
           warnings.push(`\u68C0\u6D4B\u5230\u76F8\u5173 Mod \u5DF2\u542F\u7528\uFF0C\u5EFA\u8BAE\u5B89\u88C5\u5E76\u8FD0\u884C ${spec.title}`);
         }
-        const summary = installed ? `\u5DF2\u68C0\u6D4B\u5230 ${import_node_path10.default.basename(found)}\uFF1A${spec.description}` : `\u672A\u68C0\u6D4B\u5230 ${spec.title}\uFF08${spec.description}\uFF09`;
+        const summary = spec.description;
         return {
           installed,
           attention: warnings.length > 0,
@@ -3452,7 +4049,7 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
   }
 }
 
-// ../../utils/engine-utils/dist/bethesda/types.js
+// utils/engine-utils/dist/bethesda/types.js
 function createBethesdaModTypeIds(steamAppId) {
   const prefix = String(steamAppId);
   return {
@@ -3466,7 +4063,7 @@ function createBethesdaModTypeIds(steamAppId) {
   };
 }
 
-// ../../utils/engine-utils/dist/bethesda/index.js
+// utils/engine-utils/dist/bethesda/index.js
 function buildBethesdaExternalRoots(profile) {
   const roots = [];
   const seen = /* @__PURE__ */ new Set();
@@ -3542,7 +4139,7 @@ function registerBethesdaGame(context, profile) {
   return true;
 }
 
-// index.ts
+// extensions/SkyrimSE/index.ts
 var SKYRIM_SE_PROFILE = {
   steamAppId: 489830,
   name: "The Elder Scrolls V: Skyrim Special Edition",
@@ -3579,6 +4176,7 @@ var SKYRIM_SE_PROFILE = {
   maxLightPlugins: 4096,
   minPluginRevision: 44,
   archiveExtension: ".bsa",
+  supportedArchiveVersions: [105],
   vanillaArchivePrefixes: ["skyrim - "],
   scriptExtender: {
     id: "skse64",
@@ -3608,6 +4206,7 @@ var SKYRIM_SE_PROFILE = {
       id: "skyrimse-bodyslide",
       title: "BodySlide and Outfit Studio",
       description: "\u8EAB\u5F62\u4E0E\u670D\u88C5\u7F51\u683C\u751F\u6210\u5DE5\u5177",
+      downloadUrl: "https://www.nexusmods.com/skyrimspecialedition/mods/201",
       candidatePaths: [
         "Data/CalienteTools/BodySlide/BodySlide x64.exe",
         "Data/CalienteTools/BodySlide/BodySlide.exe"
@@ -3618,6 +4217,7 @@ var SKYRIM_SE_PROFILE = {
       id: "skyrimse-pandora",
       title: "Pandora Behaviour Engine+",
       description: "\u65B0\u4E00\u4EE3\u52A8\u753B\u884C\u4E3A\u8865\u4E01\u5F15\u64CE\uFF08\u517C\u5BB9 Nemesis/FNIS \u52A8\u4F5C\uFF09",
+      downloadUrl: "https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases",
       candidatePaths: [
         "Data/Pandora Behaviour Engine+.exe",
         "Data/Pandora_Behaviour_Engine/Pandora Behaviour Engine+.exe",
@@ -3629,6 +4229,7 @@ var SKYRIM_SE_PROFILE = {
       id: "skyrimse-nemesis",
       title: "Nemesis Unlimited Behavior Engine",
       description: "\u52A8\u4F5C\u4E0E\u884C\u4E3A\u8865\u4E01\u751F\u6210\u5DE5\u5177",
+      downloadUrl: "https://github.com/ShikyoKira/Project-New-Reign---Nemesis-Main/releases",
       candidatePaths: [
         "Data/Nemesis_Engine/Nemesis Unlimited Behavior Engine.exe"
       ],
@@ -3638,6 +4239,7 @@ var SKYRIM_SE_PROFILE = {
       id: "skyrimse-fnis",
       title: "FNIS (GenerateFNISForUsers)",
       description: "\u7ECF\u5178\u52A8\u753B\u884C\u4E3A\u751F\u6210\u5DE5\u5177",
+      downloadUrl: "https://www.nexusmods.com/skyrimspecialedition/mods/3038",
       candidatePaths: [
         "Data/tools/GenerateFNIS_for_Users/GenerateFNISForUsers.exe"
       ],
@@ -3647,6 +4249,7 @@ var SKYRIM_SE_PROFILE = {
       id: "skyrimse-loot",
       title: "LOOT",
       description: "\u81EA\u52A8\u5206\u6790\u5E76\u6392\u5E8F\u63D2\u4EF6\u52A0\u8F7D\u987A\u5E8F",
+      downloadUrl: "https://github.com/loot/loot/releases",
       candidatePaths: [
         "%LOCALAPPDATA%/LOOT/LOOT.exe",
         "%PROGRAMFILES%/LOOT/LOOT.exe",
@@ -3659,6 +4262,7 @@ var SKYRIM_SE_PROFILE = {
       id: "skyrimse-sseedit",
       title: "SSEEdit",
       description: "\u63D2\u4EF6\u51B2\u7A81\u6392\u67E5\u3001\u6E05\u7406\u4E0E\u8865\u4E01\u5236\u4F5C\u5DE5\u5177",
+      downloadUrl: "https://github.com/TES5Edit/TES5Edit/releases",
       candidatePaths: [
         "SSEEdit64.exe",
         "SSEEdit.exe",
@@ -3672,6 +4276,7 @@ var SKYRIM_SE_PROFILE = {
       id: "skyrimse-wrye-bash",
       title: "Wrye Bash",
       description: "\u6784\u5EFA Bashed Patch \u5408\u5E76\u7B49\u7EA7\u5217\u8868\u4E0E\u51B2\u7A81",
+      downloadUrl: "https://github.com/wrye-bash/wrye-bash/releases",
       candidatePaths: [
         "Mopy/Wrye Bash.exe",
         "Wrye Bash.exe"
@@ -3682,6 +4287,7 @@ var SKYRIM_SE_PROFILE = {
       id: "skyrimse-creation-kit",
       title: "Creation Kit",
       description: "Bethesda \u5B98\u65B9 Mod \u5F00\u53D1\u7F16\u8F91\u5668",
+      downloadUrl: "https://store.steampowered.com/app/1946180/Skyrim_Special_Edition_Creation_Kit/",
       candidatePaths: ["CreationKit.exe"],
       refreshLoadOrderAfterRun: true
     }

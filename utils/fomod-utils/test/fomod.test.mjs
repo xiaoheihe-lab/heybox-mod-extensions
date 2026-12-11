@@ -232,3 +232,56 @@ test('supports UTF-16LE/BE BOM decoding and opt-in Bethesda extended dependencie
     ['meshes/a.nif', 'meshes/a.nif'],
   ])
 })
+
+test('SelectExactlyOne prefers Required over Recommended and locks sibling options in UI payload', async () => {
+  const model = parseModuleConfig({
+    config: {
+      moduleName: ['Single Required Test'],
+      installSteps: [{
+        installStep: [{
+          $: { name: 'Step 1' },
+          optionalFileGroups: [{
+            group: [{
+              $: { name: 'Core', type: 'SelectExactlyOne' },
+              plugins: [{
+                plugin: [
+                  { $: { name: 'Recommended Alt' }, typeDescriptor: [{ type: [{ $: { name: 'Recommended' } }] }] },
+                  { $: { name: 'Required Core' }, typeDescriptor: [{ type: [{ $: { name: 'Required' } }] }] },
+                ],
+              }],
+            }],
+          }],
+        }],
+      }],
+    },
+  })
+  const group = model.steps[0].groups[0]
+  const types = { [group.options[0].id]: 'Recommended', [group.options[1].id]: 'Required' }
+  assert.deepEqual(defaultSelections(group, types), [group.options[1].id])
+  assert.deepEqual(validateStepSelections(model.steps[0], defaultSelections(group, types), types), {
+    [group.id]: [group.options[1].id],
+  })
+
+  let receivedGroups
+  await runFomod({
+    model,
+    configHash: 'req-single',
+    archiveFiles: ['fomod/ModuleConfig.xml'],
+    packageRoot: '',
+    stagingPath: '',
+    forceInteractive: true,
+    api: {
+      requestStep: async (payload) => {
+        receivedGroups = payload.groups
+        return { requestId: 'r1', action: 'install', selectedOptionIds: [group.options[1].id] }
+      },
+      closeSession: async () => undefined,
+      resolveFileDependencies: async () => ({ states: {} }),
+    },
+    pathApi: { join: (...parts) => parts.join('/') },
+    fsApi: { readFileAsync: async () => '' },
+  })
+  assert.equal(receivedGroups[0].options[0].disabled, true)
+  assert.equal(receivedGroups[0].options[1].selected, true)
+  assert.equal(receivedGroups[0].options[1].disabled, true)
+})

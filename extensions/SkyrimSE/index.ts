@@ -40,6 +40,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
   maxLightPlugins: 4096,
   minPluginRevision: 44,
   archiveExtension: '.bsa',
+  supportedArchiveVersions: [105],
   vanillaArchivePrefixes: ['skyrim - '],
   scriptExtender: {
     id: 'skse64',
@@ -69,6 +70,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
       id: 'skyrimse-bodyslide',
       title: 'BodySlide and Outfit Studio',
       description: '身形与服装网格生成工具',
+      downloadUrl: 'https://www.nexusmods.com/skyrimspecialedition/mods/201',
       candidatePaths: [
         'Data/CalienteTools/BodySlide/BodySlide x64.exe',
         'Data/CalienteTools/BodySlide/BodySlide.exe',
@@ -79,6 +81,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
       id: 'skyrimse-pandora',
       title: 'Pandora Behaviour Engine+',
       description: '新一代动画行为补丁引擎（兼容 Nemesis/FNIS 动作）',
+      downloadUrl: 'https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases',
       candidatePaths: [
         'Data/Pandora Behaviour Engine+.exe',
         'Data/Pandora_Behaviour_Engine/Pandora Behaviour Engine+.exe',
@@ -90,6 +93,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
       id: 'skyrimse-nemesis',
       title: 'Nemesis Unlimited Behavior Engine',
       description: '动作与行为补丁生成工具',
+      downloadUrl: 'https://github.com/ShikyoKira/Project-New-Reign---Nemesis-Main/releases',
       candidatePaths: [
         'Data/Nemesis_Engine/Nemesis Unlimited Behavior Engine.exe',
       ],
@@ -99,6 +103,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
       id: 'skyrimse-fnis',
       title: 'FNIS (GenerateFNISForUsers)',
       description: '经典动画行为生成工具',
+      downloadUrl: 'https://www.nexusmods.com/skyrimspecialedition/mods/3038',
       candidatePaths: [
         'Data/tools/GenerateFNIS_for_Users/GenerateFNISForUsers.exe',
       ],
@@ -108,6 +113,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
       id: 'skyrimse-loot',
       title: 'LOOT',
       description: '自动分析并排序插件加载顺序',
+      downloadUrl: 'https://github.com/loot/loot/releases',
       candidatePaths: [
         '%LOCALAPPDATA%/LOOT/LOOT.exe',
         '%PROGRAMFILES%/LOOT/LOOT.exe',
@@ -120,6 +126,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
       id: 'skyrimse-sseedit',
       title: 'SSEEdit',
       description: '插件冲突排查、清理与补丁制作工具',
+      downloadUrl: 'https://github.com/TES5Edit/TES5Edit/releases',
       candidatePaths: [
         'SSEEdit64.exe',
         'SSEEdit.exe',
@@ -133,6 +140,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
       id: 'skyrimse-wrye-bash',
       title: 'Wrye Bash',
       description: '构建 Bashed Patch 合并等级列表与冲突',
+      downloadUrl: 'https://github.com/wrye-bash/wrye-bash/releases',
       candidatePaths: [
         'Mopy/Wrye Bash.exe',
         'Wrye Bash.exe',
@@ -143,6 +151,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
       id: 'skyrimse-creation-kit',
       title: 'Creation Kit',
       description: 'Bethesda 官方 Mod 开发编辑器',
+      downloadUrl: 'https://store.steampowered.com/app/1946180/Skyrim_Special_Edition_Creation_Kit/',
       candidatePaths: ['CreationKit.exe'],
       refreshLoadOrderAfterRun: true,
     },

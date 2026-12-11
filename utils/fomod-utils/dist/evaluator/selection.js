@@ -4,7 +4,9 @@ export function defaultSelections(group, optionTypes) {
     if (group.type === 'SelectAll')
         return usable.map((option) => option.id);
     if (group.type === 'SelectExactlyOne') {
-        const preferred = usable.find((option) => optionTypes[option.id] === 'Recommended') || usable[0];
+        const preferred = usable.find((option) => optionTypes[option.id] === 'Required')
+            || usable.find((option) => optionTypes[option.id] === 'Recommended')
+            || usable[0];
         return preferred ? [preferred.id] : [];
     }
     return [...new Set([...required, ...usable.filter((option) => optionTypes[option.id] === 'Recommended').map((option) => option.id)])];

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isBethesdaArchiveCompatible } from './archiveParser.js';
 import { atomicWrite, readText } from './files.js';
 import { parseBethesdaPluginHeader } from './pluginParser.js';
 import { resolveLoadOrderTxtPath, resolvePluginsTxtPath } from './paths.js';
@@ -199,6 +200,22 @@ export async function scanDataPlugins(profile, gamePath) {
     }
     return result;
 }
+const KNOWN_DLC_LABELS = {
+    'dlcrobot.esm': '机械军团 DLC',
+    'dlcworkshop01.esm': '废土工坊 DLC',
+    'dlccoast.esm': '港湾惊魂 DLC',
+    'dlcworkshop02.esm': '发明工坊 DLC',
+    'dlcworkshop03.esm': '避难所科技工坊 DLC',
+    'dlcnukaworld.esm': '核子世界 DLC',
+    'dlcultrahighresolution.esm': '官方高清材质包 DLC',
+    'dawnguard.esm': '黎明守卫 DLC',
+    'hearthfires.esm': '炉火 DLC',
+    'dragonborn.esm': '龙裔 DLC',
+};
+function formatMasterDisplayName(masterName) {
+    const alias = KNOWN_DLC_LABELS[masterName.toLowerCase()];
+    return alias ? `${masterName}（${alias}）` : masterName;
+}
 export function analyzePluginLoadOrder(plugins, profile) {
     const result = new Map();
     const positionByKey = new Map();
@@ -255,28 +272,49 @@ export function analyzePluginLoadOrder(plugins, profile) {
             }
         }
         const masters = plugin.header?.masterList || [];
-        if (plugin.enabled && masters.length > 0) {
-            const missing = [];
+        if (masters.length > 0 && (plugin.enabled || (plugin.existsOnDisk && plugin.ownerEnabled))) {
+            const missingOnDisk = [];
+            const inactiveMasters = [];
             const outOfOrder = [];
             for (const masterName of masters) {
                 const masterKey = masterName.toLowerCase();
-                if (!activeSet.has(masterKey)) {
-                    missing.push(masterName);
+                if (!existingSet.has(masterKey)) {
+                    missingOnDisk.push(masterName);
                 }
-                else {
-                    const masterPos = positionByKey.get(masterKey);
-                    if (masterPos !== undefined && masterPos > i) {
-                        outOfOrder.push(masterName);
+                else if (plugin.enabled) {
+                    if (!activeSet.has(masterKey)) {
+                        inactiveMasters.push(masterName);
+                    }
+                    else {
+                        const masterPos = positionByKey.get(masterKey);
+                        if (masterPos !== undefined && masterPos > i) {
+                            outOfOrder.push(masterName);
+                        }
                     }
                 }
             }
-            if (missing.length > 0) {
-                badges.push({ label: '缺少前置', tone: 'danger', title: `缺少或未启用前置主文件：${missing.join(', ')}` });
-                warnings.push(`缺少前置：${missing.join(', ')}`);
+            if (!plugin.enabled) {
+                if (missingOnDisk.length > 0) {
+                    const formatted = missingOnDisk.map(formatMasterDisplayName).join(', ');
+                    badges.push({
+                        label: '缺少前置',
+                        tone: 'danger',
+                        title: `缺少前置主文件：${formatted}（游戏启动时会自动禁用）`,
+                    });
+                    warnings.push(`缺少前置：${formatted}（缺少主文件，游戏启动时会自动禁用）`);
+                }
             }
-            if (outOfOrder.length > 0) {
-                badges.push({ label: '顺序异常', tone: 'warning', title: `依赖项位于本插件之后：${outOfOrder.join(', ')}` });
-                warnings.push(`必须排在 ${outOfOrder.join(', ')} 之后`);
+            else {
+                const missing = [...missingOnDisk, ...inactiveMasters];
+                if (missing.length > 0) {
+                    const formatted = missing.map(formatMasterDisplayName).join(', ');
+                    badges.push({ label: '缺少前置', tone: 'danger', title: `缺少或未启用前置主文件：${formatted}` });
+                    warnings.push(`缺少前置：${formatted}`);
+                }
+                if (outOfOrder.length > 0) {
+                    badges.push({ label: '顺序异常', tone: 'warning', title: `依赖项位于本插件之后：${outOfOrder.join(', ')}` });
+                    warnings.push(`必须排在 ${outOfOrder.join(', ')} 之后`);
+                }
             }
         }
         if (profile.minPluginRevision
@@ -293,6 +331,21 @@ export function analyzePluginLoadOrder(plugins, profile) {
         }
         if (plugin.header?.parseFailed && plugin.existsOnDisk) {
             badges.push({ label: '头解析失败', tone: 'warning', title: '无法解析 TES4 插件头' });
+        }
+        if (!plugin.native && Array.isArray(plugin.archives) && plugin.archives.length > 0 && profile.supportedArchiveVersions?.length) {
+            const seenBadgeLabels = new Set();
+            for (const archive of plugin.archives) {
+                const compat = isBethesdaArchiveCompatible(archive, profile);
+                if (compat.compatible)
+                    continue;
+                const label = compat.badgeLabel || '归档不兼容';
+                const reason = compat.reason || `${archive.fileName} 归档版本不兼容`;
+                if (!seenBadgeLabels.has(label)) {
+                    seenBadgeLabels.add(label);
+                    badges.push({ label, tone: 'danger', title: reason });
+                }
+                warnings.push(`关联归档 ${reason}`);
+            }
         }
         result.set(plugin.id, {
             indexLabel,

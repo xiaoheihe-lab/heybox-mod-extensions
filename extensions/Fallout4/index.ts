@@ -41,6 +41,7 @@ export const FALLOUT4_PROFILE: BethesdaGameProfile = {
   maxFullPlugins: 254,
   maxLightPlugins: 4096,
   archiveExtension: '.ba2',
+  supportedArchiveVersions: [1, 7, 8],
   vanillaArchivePrefixes: [
     'fallout4 - ',
     'dlcrobot - ',
@@ -69,6 +70,11 @@ export const FALLOUT4_PROFILE: BethesdaGameProfile = {
       id: 'fallout4-bodyslide',
       title: 'BodySlide and Outfit Studio',
       description: '身形与服装网格生成工具',
+      downloadUrl: 'https://www.nexusmods.com/fallout4/mods/25',
+      installMod: {
+        source: 'heybox',
+        modId: '140278',
+      },
       candidatePaths: [
         'Data/Tools/BodySlide/BodySlide x64.exe',
         'Data/Tools/BodySlide/BodySlide.exe',
@@ -79,6 +85,7 @@ export const FALLOUT4_PROFILE: BethesdaGameProfile = {
       id: 'fallout4-loot',
       title: 'LOOT',
       description: '自动分析并排序插件加载顺序',
+      downloadUrl: 'https://github.com/loot/loot/releases',
       candidatePaths: [
         '%LOCALAPPDATA%/LOOT/LOOT.exe',
         '%PROGRAMFILES%/LOOT/LOOT.exe',
@@ -91,6 +98,7 @@ export const FALLOUT4_PROFILE: BethesdaGameProfile = {
       id: 'fallout4-fo4edit',
       title: 'FO4Edit',
       description: '插件冲突排查、清理与补丁制作工具',
+      downloadUrl: 'https://github.com/TES5Edit/TES5Edit/releases',
       candidatePaths: [
         'FO4Edit64.exe',
         'FO4Edit.exe',
@@ -104,6 +112,7 @@ export const FALLOUT4_PROFILE: BethesdaGameProfile = {
       id: 'fallout4-wrye-bash',
       title: 'Wrye Bash',
       description: '构建 Bashed Patch 合并等级列表与冲突',
+      downloadUrl: 'https://github.com/wrye-bash/wrye-bash/releases',
       candidatePaths: [
         'Mopy/Wrye Bash.exe',
         'Wrye Bash.exe',
@@ -114,6 +123,7 @@ export const FALLOUT4_PROFILE: BethesdaGameProfile = {
       id: 'fallout4-creation-kit',
       title: 'Creation Kit',
       description: 'Bethesda 官方 Mod 开发编辑器',
+      downloadUrl: 'https://store.steampowered.com/app/1946160/Fallout_4_Creation_Kit/',
       candidatePaths: ['CreationKit.exe'],
       refreshLoadOrderAfterRun: true,
     },

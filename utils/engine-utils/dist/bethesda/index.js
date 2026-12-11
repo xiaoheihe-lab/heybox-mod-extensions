@@ -83,6 +83,7 @@ export * from './types.js';
 export * from './files.js';
 export * from './paths.js';
 export * from './peVersion.js';
+export * from './archiveParser.js';
 export * from './pluginParser.js';
 export * from './ini.js';
 export * from './plugins.js';

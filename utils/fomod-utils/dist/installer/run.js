@@ -52,20 +52,27 @@ function isStoredSelectionValid(model, stored, depContext) {
     }
 }
 async function buildUiGroups(step, selectedIds, types, options) {
-    return Promise.all(step.groups.map(async (group) => ({
-        id: group.id,
-        name: group.name,
-        type: group.type,
-        options: await Promise.all(group.options.map(async (option) => ({
-            id: option.id,
-            name: option.name,
-            description: option.description,
-            imageDataUrl: await loadImageDataUrl(option.image, options.packageRoot, options.stagingPath, options.pathApi, options.fsApi),
-            type: types[option.id],
-            selected: selectedIds.has(option.id),
-            disabled: types[option.id] === 'Required' || types[option.id] === 'NotUsable' || group.type === 'SelectAll',
-        }))),
-    })));
+    return Promise.all(step.groups.map(async (group) => {
+        const isSingleSelect = group.type === 'SelectExactlyOne' || group.type === 'SelectAtMostOne';
+        const hasRequiredOption = group.options.some((option) => types[option.id] === 'Required');
+        return {
+            id: group.id,
+            name: group.name,
+            type: group.type,
+            options: await Promise.all(group.options.map(async (option) => ({
+                id: option.id,
+                name: option.name,
+                description: option.description,
+                imageDataUrl: await loadImageDataUrl(option.image, options.packageRoot, options.stagingPath, options.pathApi, options.fsApi),
+                type: types[option.id],
+                selected: selectedIds.has(option.id),
+                disabled: types[option.id] === 'Required'
+                    || types[option.id] === 'NotUsable'
+                    || group.type === 'SelectAll'
+                    || (isSingleSelect && hasRequiredOption),
+            }))),
+        };
+    }));
 }
 function selectedOptions(model, selections) {
     const selected = flattenSelections(selections);

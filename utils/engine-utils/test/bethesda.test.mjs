@@ -8,10 +8,12 @@ import {
   autoSortPlugins,
   backdateVanillaArchives,
   buildBareXsePluginInstructions,
+  buildBethesdaCustomRootInstructions,
   buildBethesdaDataInstructions,
   buildEnbInstructions,
   buildRootInjectorInstructions,
   buildScriptExtenderInstructions,
+  computeArchiveFilesFingerprint,
   createBethesdaModTypeIds,
   createScriptExtenderRequirementSupport,
   detectBethesdaStore,
@@ -36,11 +38,13 @@ import {
   readDiskPluginOrder,
   readNativePlugins,
   readPeFileVersion,
+  registerBethesdaInstallers,
   registerBethesdaTools,
   resolveBethesdaFomodDependencies,
   resolveLocalAppDataDir,
   resolveMyGamesDir,
   serializePluginsTxt,
+  shouldPromptBethesdaArchiveRoot,
   transformBethesdaFomodInstructions,
   validatePluginOrder,
   writeBethesdaPluginLists,
@@ -730,7 +734,8 @@ test('registerBethesdaTools status exposes message, summary, warnings, and atten
     const f4seStatus = await registeredTools[0].status({ gamePath: dir, mods: [] })
     assert.equal(f4seStatus.installed, true)
     assert.equal(f4seStatus.message, f4seStatus.summary)
-    assert.match(f4seStatus.message, /f4se_loader\.exe/)
+    assert.match(f4seStatus.message, /F4SE/)
+    assert.doesNotMatch(f4seStatus.message, /已检测到/)
     assert.equal(f4seStatus.attention, true)
     assert.ok(Array.isArray(f4seStatus.warnings) && f4seStatus.warnings.length >= 2)
 
@@ -739,6 +744,7 @@ test('registerBethesdaTools status exposes message, summary, warnings, and atten
       mods: [{ enabled: true, deployedPaths: ['Data/Tools/BodySlide/SliderSets/Outfit.osp'] }],
     })
     assert.equal(bodySlideStatus.installed, false)
+    assert.equal(bodySlideStatus.message, '身形工具')
     assert.equal(bodySlideStatus.message, bodySlideStatus.summary)
     assert.equal(bodySlideStatus.attention, true)
     assert.ok(bodySlideStatus.warnings?.length === 1)
@@ -811,6 +817,184 @@ test('conditional xSE prerequisite guard only intercepts Mods deploying xSE DLL 
     assert.equal(noReq.requirementConfigured, false)
     assert.deepEqual(noReq.getLocalModFeatures(), [])
     await noReq.assertInstalledForInstructions([{ type: 'copy', destination: 'Data/SKSE/Plugins/Foo.dll' }])
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('non-standard fallback archives trigger interactive archive_root_select, persist attribute, reuse stored root, and handle cancel/headless fallback', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bethesda-archive-root-'))
+  try {
+    // 1. Standalone My Games INI should NOT prompt
+    assert.equal(shouldPromptBethesdaArchiveRoot(['Fallout4Custom.ini'], FO4_PROFILE, path.join(dir, 'MyGames')), false)
+    // 2. Non-standard loose archive SHOULD prompt
+    const looseFiles = ['CustomPack/Sub/batch.txt', 'CustomPack/Sub/config.cfg', 'CustomPack/readme.md']
+    assert.equal(shouldPromptBethesdaArchiveRoot(looseFiles, FO4_PROFILE, path.join(dir, 'MyGames')), true)
+
+    // 3. Direct custom root builder emits both copy instructions and archiveRoot attribute (with optional selectedFiles subset)
+    const built = buildBethesdaCustomRootInstructions(looseFiles, FO4_PROFILE, {
+      prefix: 'CustomPack/Sub',
+      targetId: 'gameRoot',
+    })
+    assert.deepEqual(
+      built.filter((i) => i.type === 'copy').map((i) => i.destination),
+      ['batch.txt', 'config.cfg'],
+    )
+    const attr = built.find((i) => i.type === 'attribute')
+    assert.equal(attr?.key, 'archiveRoot')
+    assert.deepEqual(attr?.value, {
+      schemaVersion: 1,
+      filesFingerprint: computeArchiveFilesFingerprint(looseFiles),
+      prefix: 'CustomPack/Sub',
+      targetId: 'gameRoot',
+    })
+
+    const builtSubset = buildBethesdaCustomRootInstructions(looseFiles, FO4_PROFILE, {
+      prefix: 'CustomPack/Sub',
+      targetId: 'data',
+      selectedFiles: ['CustomPack/Sub/config.cfg'],
+    })
+    assert.deepEqual(
+      builtSubset.filter((i) => i.type === 'copy').map((i) => i.destination),
+      ['Data/config.cfg'],
+    )
+    assert.deepEqual(builtSubset.find((i) => i.type === 'attribute')?.value, {
+      schemaVersion: 1,
+      filesFingerprint: computeArchiveFilesFingerprint(looseFiles),
+      prefix: 'CustomPack/Sub',
+      targetId: 'data',
+      selectedFiles: ['CustomPack/Sub/config.cfg'],
+    })
+
+    // 4. Full installer registration: interactive prompt -> confirm subset -> stored root reuse -> cancel
+    const installers = []
+    let uiRequestCalls = 0
+    let nextUiResponse = {
+      requestId: 'req-1',
+      action: 'confirm',
+      confirmed: true,
+      payload: {
+        prefix: 'CustomPack/Sub',
+        targetId: 'gameRoot',
+        selectedFiles: ['CustomPack/Sub/config.cfg'],
+      },
+    }
+    const mockRuntime = {
+      api: {
+        util: {
+          ui: {
+            request: async (payload) => {
+              uiRequestCalls += 1
+              assert.equal(payload.type, 'archive_root_select')
+              assert.equal(payload.appid, FO4_PROFILE.steamAppId)
+              assert.equal(payload.suggestedPrefix, 'CustomPack')
+              // Adapter only registers extra game-specific directories (Data); Game Root is built into the dialog.
+              assert.equal(payload.targets.length, 1)
+              assert.equal(payload.targets[0].id, 'data')
+              return nextUiResponse
+            },
+          },
+        },
+      },
+      registerModType() {},
+      registerInstaller(typeId, priority, testFn, installFn) {
+        installers.push({ typeId, priority, testFn, installFn })
+      },
+    }
+    const modTypes = createBethesdaModTypeIds(FO4_PROFILE.steamAppId)
+    registerBethesdaInstallers(mockRuntime, FO4_PROFILE, modTypes, async () => dir)
+    const rootInstaller = installers.find((i) => i.typeId === modTypes.root)
+    assert.ok(rootInstaller)
+
+    const firstRes = await rootInstaller.installFn(looseFiles, dir, { mod: { name: 'Batch Pack' } })
+    assert.equal(uiRequestCalls, 1)
+    assert.deepEqual(
+      firstRes.instructions.filter((i) => i.type === 'copy').map((i) => i.destination),
+      ['config.cfg'],
+    )
+    const savedRoot = firstRes.instructions.find((i) => i.type === 'attribute')?.value
+    assert.deepEqual(savedRoot?.selectedFiles, ['CustomPack/Sub/config.cfg'])
+
+    // Re-enabling with storedArchiveRoot silently reuses prefix, targetId, and selectedFiles without prompting again
+    const secondRes = await rootInstaller.installFn(looseFiles, dir, {
+      mod: { name: 'Batch Pack' },
+      storedArchiveRoot: savedRoot,
+    })
+    assert.equal(uiRequestCalls, 1)
+    assert.deepEqual(
+      secondRes.instructions.filter((i) => i.type === 'copy').map((i) => i.destination),
+      ['config.cfg'],
+    )
+
+    // Cancelling dialog throws ARCHIVE_ROOT_CANCELLED
+    nextUiResponse = { requestId: 'req-2', action: 'cancel', confirmed: false }
+    await assert.rejects(
+      () => rootInstaller.installFn(looseFiles, dir, { mod: { name: 'Batch Pack' } }),
+      (err) => err?.code === 'ARCHIVE_ROOT_CANCELLED',
+    )
+
+    // Headless / unavailable UI falls back cleanly to heuristic Data/ instructions
+    nextUiResponse = { requestId: 'req-3', action: 'unavailable', confirmed: false }
+    const fallbackRes = await rootInstaller.installFn(looseFiles, dir, {})
+    assert.deepEqual(
+      fallbackRes.instructions.filter((i) => i.type === 'copy').map((i) => i.destination),
+      ['Data/Sub/batch.txt', 'Data/Sub/config.cfg', 'Data/readme.md'],
+    )
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('registerBethesdaTools wires installMod/downloadUrl/tier and respects customExecutablePath', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bethesda-tools-meta-'))
+  try {
+    const customExe = path.join(dir, 'CustomTool', 'FO4Edit64.exe')
+    await fs.mkdir(path.dirname(customExe), { recursive: true })
+    await fs.writeFile(customExe, 'exe')
+
+    const registeredTools = []
+    const mockRuntime = {
+      api: { loadOrder: { deploy: async () => undefined } },
+      registerExtensionAction() {},
+      registerModTool(tool) {
+        registeredTools.push(tool)
+      },
+    }
+    const profileWithMeta = {
+      ...FO4_PROFILE,
+      scriptExtender: {
+        ...FO4_PROFILE.scriptExtender,
+        requirementModId: '138821',
+        requirementFileId: '5566',
+      },
+      tools: [
+        {
+          id: 'fallout4-fo4edit',
+          title: 'FO4Edit',
+          description: '冲突排查工具',
+          downloadUrl: 'https://github.com/TES5Edit/TES5Edit/releases',
+          candidatePaths: ['FO4Edit64.exe'],
+        },
+      ],
+    }
+
+    registerBethesdaTools(mockRuntime, profileWithMeta, async () => dir)
+    const f4seTool = registeredTools.find((t) => t.id === 'f4se')
+    const xeditTool = registeredTools.find((t) => t.id === 'fallout4-fo4edit')
+    assert.equal(f4seTool?.tier, 'core')
+    assert.equal(f4seTool?.downloadUrl, 'https://f4se.silverlock.org/')
+    assert.deepEqual(f4seTool?.installMod, { source: 'heybox', modId: '138821', fileId: '5566' })
+
+    assert.equal(xeditTool?.tier, 'optional')
+    assert.equal(xeditTool?.downloadUrl, 'https://github.com/TES5Edit/TES5Edit/releases')
+
+    const customStatus = await xeditTool.status({ gamePath: dir, mods: [], customExecutablePath: customExe })
+    assert.equal(customStatus.installed, true)
+    assert.equal(customStatus.executablePath, customExe)
+
+    const customExec = await xeditTool.executable({ gamePath: dir, mods: [], customExecutablePath: customExe })
+    assert.equal(customExec.path, customExe)
+    assert.equal(customExec.cwd, path.dirname(customExe))
   } finally {
     await fs.rm(dir, { recursive: true, force: true })
   }

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { findPluginAssociatedArchives, scanDataArchives } from './archiveParser.js';
 import { analyzePluginLoadOrder, autoSortPlugins, isPluginFilename, readDiskPluginOrder, readNativePlugins, scanDataPlugins, validatePluginOrder, writeBethesdaPluginLists, } from './plugins.js';
 export const BETHESDA_LOAD_ORDER_PROVIDER_ID = 'bethesda-plugins';
 export const BETHESDA_PLUGINS_ATTRIBUTE = 'bethesdaPluginFiles';
@@ -57,8 +58,13 @@ function formatPluginDisplayName(fileName, ownerModName) {
 export async function deserializeBethesdaLoadOrder(context, profile, options) {
     const nativeOrder = await readNativePlugins(profile, context.gamePath);
     const nativeSet = new Set(nativeOrder);
-    const diskPlugins = await scanDataPlugins(profile, context.gamePath);
-    const diskOrder = await readDiskPluginOrder(profile, context.gamePath);
+    const [diskPlugins, diskOrder, dataArchives] = await Promise.all([
+        scanDataPlugins(profile, context.gamePath),
+        readDiskPluginOrder(profile, context.gamePath),
+        profile.supportedArchiveVersions?.length
+            ? scanDataArchives(context.gamePath)
+            : Promise.resolve(new Map()),
+    ]);
     const preferDisk = options?.preferDiskOrder === true;
     // Map winning owner mod for each plugin file (enabled mods take precedence over disabled ones).
     const ownerByPluginKey = new Map();
@@ -125,6 +131,9 @@ export async function deserializeBethesdaLoadOrder(context, profile, options) {
             enabled,
             ownerEnabled: owner ? owner.enabled : true,
             header: disk.header,
+            ...(!isNative && dataArchives.size > 0
+                ? { archives: findPluginAssociatedArchives(disk.fileName, dataArchives) }
+                : null),
             existsOnDisk: true,
         });
     }

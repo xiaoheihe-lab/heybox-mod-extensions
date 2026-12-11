@@ -1,5 +1,6 @@
 import path from 'node:path'
 import type { LoadOrderModSnapshot } from 'heybox-mod-api'
+import { findIncompatibleDataArchives } from './archiveParser.js'
 import { isRegularFile, normalizeSlash } from './files.js'
 import {
   backdateVanillaArchives,
@@ -32,7 +33,10 @@ function modHasPathMatching(mod: LoadOrderModSnapshot, pattern: RegExp): boolean
 async function resolveExternalToolExecutable(
   spec: BethesdaExternalToolSpec,
   gamePath: string,
+  customExecutablePath?: string,
 ): Promise<string | undefined> {
+  const custom = String(customExecutablePath || '').trim()
+  if (custom && (await isRegularFile(custom))) return custom
   for (const template of spec.candidatePaths) {
     const candidate = expandPathTemplate(template, gamePath)
     if (await isRegularFile(candidate)) return candidate
@@ -62,12 +66,32 @@ export function registerBethesdaTools(
 
   const xse = profile.scriptExtender
   const xsePluginPattern = new RegExp(`(?:^|/)data/${xse.dataFolder}/plugins/.*\\.dll$`, 'i')
+  const xseModId = String(xse.requirementModId || '').trim()
+  const xseFileId = String(xse.requirementFileId || '').trim()
 
   // 1. Script Extender Launcher Tool (F4SE / SKSE64 / SKSE)
   runtime.registerModTool({
     id: xse.id,
     title: `${xse.shortName} 启动游戏`,
+    tier: 'core',
+    downloadUrl: xse.website,
+    ...(/^\d+$/.test(xseModId)
+      ? {
+          installMod: {
+            source: 'heybox' as const,
+            modId: xseModId,
+            ...(/^\d+$/.test(xseFileId) ? { fileId: xseFileId } : null),
+          },
+        }
+      : null),
     executable: async (context: BethesdaToolContext) => {
+      const customPath = String(context.customExecutablePath || '').trim()
+      if (customPath && (await isRegularFile(customPath))) {
+        return {
+          path: customPath,
+          cwd: path.dirname(customPath),
+        }
+      }
       const loaderPath = path.join(context.gamePath, xse.loaderExe)
       if (!(await isRegularFile(loaderPath))) {
         throw new Error(`未检测到 ${xse.loaderExe}，请先安装 ${xse.name}（${xse.website}）`)
@@ -78,14 +102,19 @@ export function registerBethesdaTools(
       }
     },
     status: async (context: BethesdaToolContext) => {
-      const loaderPath = path.join(context.gamePath, xse.loaderExe)
-      const [installed, gameVersion, extenderVersion, dlls, archiveStatus] = await Promise.all([
-        isRegularFile(loaderPath),
+      const customPath = String(context.customExecutablePath || '').trim()
+      const defaultLoaderPath = path.join(context.gamePath, xse.loaderExe)
+      const [customInstalled, defaultInstalled, gameVersion, extenderVersion, dlls, archiveStatus, incompatibleArchives] = await Promise.all([
+        customPath ? isRegularFile(customPath) : Promise.resolve(false),
+        isRegularFile(defaultLoaderPath),
         readPeFileVersion(path.join(context.gamePath, profile.executable)),
         readInstalledScriptExtenderVersion(context.gamePath, xse.loaderExe),
         detectInstalledScriptExtenderDlls(context.gamePath, xse.dllPrefix),
         getArchiveInvalidationStatus(profile, context.gamePath),
+        findIncompatibleDataArchives(profile, context.gamePath),
       ])
+      const resolvedLoaderPath = customInstalled ? customPath : (defaultInstalled ? defaultLoaderPath : undefined)
+      const installed = Boolean(resolvedLoaderPath)
 
       const enabledXsePluginMods = context.mods.filter((mod) => mod.enabled && modHasPathMatching(mod, xsePluginPattern))
       const warnings: string[] = []
@@ -117,12 +146,25 @@ export function registerBethesdaTools(
         )
       }
 
+      if (incompatibleArchives.length > 0) {
+        const preview = incompatibleArchives
+          .slice(0, 3)
+          .map((item) => item.reason)
+          .join('；')
+        const extraCount = incompatibleArchives.length - 3
+        warnings.push(
+          extraCount > 0
+            ? `检测到 ${incompatibleArchives.length} 个不兼容的归档文件（可能导致闪退）：${preview} 等`
+            : `检测到不兼容的归档文件（可能导致闪退）：${preview}`,
+        )
+      }
+
       let summary: string
       if (installed) {
         const versionHint = gameVersion ? `（游戏 v${gameVersion}）` : ''
         summary = versionMatched
-          ? `已检测到 ${xse.loaderExe}${versionHint}，启动前将自动同步插件加载顺序`
-          : `已检测到 ${xse.loaderExe}，但版本与游戏主程序不匹配`
+          ? `通过 ${xse.shortName} 启动游戏${versionHint}，启动前将自动同步插件加载顺序`
+          : `${xse.shortName} 版本与游戏主程序不匹配`
       } else {
         summary = `未安装 ${xse.name}，如需使用脚本扩展类 Mod 请将 ${xse.shortName} 安装到游戏根目录（${xse.website}）`
       }
@@ -132,6 +174,7 @@ export function registerBethesdaTools(
         attention: warnings.length > 0,
         message: summary,
         summary,
+        ...(resolvedLoaderPath ? { executablePath: resolvedLoaderPath } : null),
         ...(warnings.length > 0 ? { warnings } : null),
         ...(actions.length > 0 ? { actions } : null),
         ...(gameVersion ? { gameVersion } : null),
@@ -152,8 +195,11 @@ export function registerBethesdaTools(
     runtime.registerModTool({
       id: spec.id,
       title: spec.title,
+      tier: spec.tier ?? 'optional',
+      ...(spec.downloadUrl ? { downloadUrl: spec.downloadUrl } : null),
+      ...(spec.installMod ? { installMod: spec.installMod } : null),
       executable: async (context: BethesdaToolContext) => {
-        const found = await resolveExternalToolExecutable(spec, context.gamePath)
+        const found = await resolveExternalToolExecutable(spec, context.gamePath, context.customExecutablePath)
         if (!found) {
           throw new Error(`未检测到 ${spec.title}，请先安装并确认其位于游戏目录或默认安装路径`)
         }
@@ -163,7 +209,7 @@ export function registerBethesdaTools(
         }
       },
       status: async (context: BethesdaToolContext) => {
-        const found = await resolveExternalToolExecutable(spec, context.gamePath)
+        const found = await resolveExternalToolExecutable(spec, context.gamePath, context.customExecutablePath)
         const installed = Boolean(found)
         const relevantEnabled = spec.relevantFilePattern
           ? context.mods.some((mod) => mod.enabled && modHasPathMatching(mod, spec.relevantFilePattern!))
@@ -172,9 +218,7 @@ export function registerBethesdaTools(
         if (!installed && relevantEnabled) {
           warnings.push(`检测到相关 Mod 已启用，建议安装并运行 ${spec.title}`)
         }
-        const summary = installed
-          ? `已检测到 ${path.basename(found!)}：${spec.description}`
-          : `未检测到 ${spec.title}（${spec.description}）`
+        const summary = spec.description
         return {
           installed,
           attention: warnings.length > 0,
