@@ -12,6 +12,7 @@ import {
   runFomod,
   assertSafeXml,
   assertSupportedXmlFeatures,
+  decodeXmlContent,
   validateStepSelections,
 } from '../dist/index.js'
 
@@ -170,4 +171,117 @@ test('loads supported images as bounded data URLs and degrades invalid images', 
   assert.equal(await loadImageDataUrl('/absolute.png', '', 'stage', pathApi, {
     readFileAsync: async () => Buffer.alloc(1),
   }), undefined)
+})
+
+test('supports UTF-16LE/BE BOM decoding and opt-in Bethesda extended dependencies', async () => {
+  const xml = '<?xml version="1.0" encoding="utf-16"?><config><moduleName>SkyUI</moduleName></config>'
+  const utf16le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')])
+  assert.equal(decodeXmlContent(utf16le), xml)
+
+  const extXml = '<config><moduleDependencies><gameDependency version="1.6.640" /><fommDependency version="0.13.21" /><fileDependency file="USSEP.esp" state="Inactive" /></moduleDependencies></config>'
+  assert.doesNotThrow(() => assertSupportedXmlFeatures(extXml, { allowExtendedDependencies: true }))
+
+  const model = parseModuleConfig({
+    config: [{
+      moduleName: ['Patch'],
+      moduleDependencies: [{
+        $: { operator: 'And' },
+        gameDependency: [{ $: { version: '1.6.640' } }],
+        fommDependency: [{ $: { version: '0.13.21' } }],
+        skseDependency: [{ $: { version: '2.2.0' } }],
+        fileDependency: [{ $: { file: 'ussep.esp', state: 'Inactive' } }],
+      }],
+      requiredInstallFiles: [{ folder: [{ $: { source: '', destination: '' } }] }],
+    }],
+  }, { allowExtendedDependencies: true })
+
+  const depOk = evaluateDependency(model.moduleDependencies, {
+    flags: {},
+    files: { 'USSEP.esp': 'Inactive' },
+    allowInactiveFileState: true,
+    gameVersion: '1.6.1170.0',
+    fommVersion: '0.65.21',
+    extenderVersions: { skse: '2.2.6' },
+  })
+  assert.equal(depOk, true)
+
+  const depOldGame = evaluateDependency(model.moduleDependencies, {
+    flags: {},
+    files: { 'USSEP.esp': 'Inactive' },
+    allowInactiveFileState: true,
+    gameVersion: '1.5.97.0',
+    fommVersion: '0.65.21',
+    extenderVersions: { skse: '2.2.6' },
+  })
+  assert.equal(depOldGame, false)
+
+  // Missing extender when probed (extenderVersions: {}) must evaluate to false, whereas unprobed (undefined) stays permissive
+  assert.equal(evaluateDependency({ kind: 'extenderVersion', extender: 'skse', version: '2.2.0' }, {
+    flags: {},
+    files: {},
+    extenderVersions: {},
+  }), false)
+  assert.equal(evaluateDependency({ kind: 'extenderVersion', extender: 'skse', version: '2.2.0' }, {
+    flags: {},
+    files: {},
+  }), true)
+
+  const expanded = expandFileItems(model.requiredFiles, ['fomod/ModuleConfig.xml', 'MyMod.esp', 'meshes/a.nif'], '')
+  assert.deepEqual(expanded.map((item) => [item.source, item.destination]), [
+    ['MyMod.esp', 'MyMod.esp'],
+    ['meshes/a.nif', 'meshes/a.nif'],
+  ])
+})
+
+test('SelectExactlyOne prefers Required over Recommended and locks sibling options in UI payload', async () => {
+  const model = parseModuleConfig({
+    config: {
+      moduleName: ['Single Required Test'],
+      installSteps: [{
+        installStep: [{
+          $: { name: 'Step 1' },
+          optionalFileGroups: [{
+            group: [{
+              $: { name: 'Core', type: 'SelectExactlyOne' },
+              plugins: [{
+                plugin: [
+                  { $: { name: 'Recommended Alt' }, typeDescriptor: [{ type: [{ $: { name: 'Recommended' } }] }] },
+                  { $: { name: 'Required Core' }, typeDescriptor: [{ type: [{ $: { name: 'Required' } }] }] },
+                ],
+              }],
+            }],
+          }],
+        }],
+      }],
+    },
+  })
+  const group = model.steps[0].groups[0]
+  const types = { [group.options[0].id]: 'Recommended', [group.options[1].id]: 'Required' }
+  assert.deepEqual(defaultSelections(group, types), [group.options[1].id])
+  assert.deepEqual(validateStepSelections(model.steps[0], defaultSelections(group, types), types), {
+    [group.id]: [group.options[1].id],
+  })
+
+  let receivedGroups
+  await runFomod({
+    model,
+    configHash: 'req-single',
+    archiveFiles: ['fomod/ModuleConfig.xml'],
+    packageRoot: '',
+    stagingPath: '',
+    forceInteractive: true,
+    api: {
+      requestStep: async (payload) => {
+        receivedGroups = payload.groups
+        return { requestId: 'r1', action: 'install', selectedOptionIds: [group.options[1].id] }
+      },
+      closeSession: async () => undefined,
+      resolveFileDependencies: async () => ({ states: {} }),
+    },
+    pathApi: { join: (...parts) => parts.join('/') },
+    fsApi: { readFileAsync: async () => '' },
+  })
+  assert.equal(receivedGroups[0].options[0].disabled, true)
+  assert.equal(receivedGroups[0].options[1].selected, true)
+  assert.equal(receivedGroups[0].options[1].disabled, true)
 })

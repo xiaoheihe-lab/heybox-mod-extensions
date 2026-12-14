@@ -12,11 +12,22 @@ export function expandFileItems(items, archiveFiles, packageRoot) {
             mappings.push({ source: actual, destination: normalizeArchivePath(destination), priority: item.priority, order: item.order });
             continue;
         }
-        const prefix = `${sourceBase.toLowerCase().replace(/\/$/, '')}/`;
-        const folderFiles = archiveFiles.filter((source) => source.replace(/\\/g, '/').toLowerCase().startsWith(prefix));
+        const prefix = sourceBase ? `${sourceBase.toLowerCase().replace(/\/$/, '')}/` : '';
+        const folderFiles = archiveFiles.filter((source) => {
+            const normalized = source.replace(/\\/g, '/');
+            if (normalized.endsWith('/'))
+                return false;
+            const lower = normalized.toLowerCase();
+            if (!prefix) {
+                return lower !== 'fomod' && !lower.startsWith('fomod/');
+            }
+            return lower.startsWith(prefix);
+        });
         for (const actual of folderFiles) {
             const normalizedActual = actual.replace(/\\/g, '/');
-            const suffix = normalizedActual.slice(sourceBase.length).replace(/^\//, '');
+            const suffix = prefix ? normalizedActual.slice(sourceBase.length).replace(/^\//, '') : normalizedActual;
+            if (!suffix)
+                continue;
             mappings.push({
                 source: actual,
                 destination: joinArchivePath(item.destination, suffix),

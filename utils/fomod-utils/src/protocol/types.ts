@@ -53,8 +53,10 @@ export interface FomodSessionClosePayload {
   message?: string
 }
 
+export type FomodFileState = 'Active' | 'Inactive' | 'Missing'
+
 export interface FomodFileDependencyResult {
-  states: Record<string, 'Active' | 'Missing'>
+  states: Record<string, FomodFileState>
 }
 
 export interface FomodStoredState {

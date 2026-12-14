@@ -6,8 +6,8 @@ import { loadImageDataUrl } from './images.js';
 function flattenSelections(selections) {
     return new Set(Object.values(selections).flat());
 }
-function replayState(model, selections, files, throughStepIndex = model.steps.length - 1) {
-    const state = { flags: {}, files };
+function replayState(model, selections, depContext, throughStepIndex = model.steps.length - 1) {
+    const state = { flags: {}, ...depContext };
     const selected = flattenSelections(selections);
     for (const step of model.steps.slice(0, throughStepIndex + 1)) {
         for (const group of step.groups) {
@@ -22,9 +22,9 @@ function replayState(model, selections, files, throughStepIndex = model.steps.le
 function optionTypes(step, state) {
     return Object.fromEntries(step.groups.flatMap((group) => group.options.map((option) => [option.id, resolveOptionType(option.type, state)])));
 }
-function isStoredSelectionValid(model, stored, files) {
+function isStoredSelectionValid(model, stored, depContext) {
     try {
-        const state = { flags: {}, files };
+        const state = { flags: {}, ...depContext };
         if (!evaluateDependency(model.moduleDependencies, state))
             return false;
         for (const step of model.steps) {
@@ -52,20 +52,27 @@ function isStoredSelectionValid(model, stored, files) {
     }
 }
 async function buildUiGroups(step, selectedIds, types, options) {
-    return Promise.all(step.groups.map(async (group) => ({
-        id: group.id,
-        name: group.name,
-        type: group.type,
-        options: await Promise.all(group.options.map(async (option) => ({
-            id: option.id,
-            name: option.name,
-            description: option.description,
-            imageDataUrl: await loadImageDataUrl(option.image, options.packageRoot, options.stagingPath, options.pathApi, options.fsApi),
-            type: types[option.id],
-            selected: selectedIds.has(option.id),
-            disabled: types[option.id] === 'Required' || types[option.id] === 'NotUsable' || group.type === 'SelectAll',
-        }))),
-    })));
+    return Promise.all(step.groups.map(async (group) => {
+        const isSingleSelect = group.type === 'SelectExactlyOne' || group.type === 'SelectAtMostOne';
+        const hasRequiredOption = group.options.some((option) => types[option.id] === 'Required');
+        return {
+            id: group.id,
+            name: group.name,
+            type: group.type,
+            options: await Promise.all(group.options.map(async (option) => ({
+                id: option.id,
+                name: option.name,
+                description: option.description,
+                imageDataUrl: await loadImageDataUrl(option.image, options.packageRoot, options.stagingPath, options.pathApi, options.fsApi),
+                type: types[option.id],
+                selected: selectedIds.has(option.id),
+                disabled: types[option.id] === 'Required'
+                    || types[option.id] === 'NotUsable'
+                    || group.type === 'SelectAll'
+                    || (isSingleSelect && hasRequiredOption),
+            }))),
+        };
+    }));
 }
 function selectedOptions(model, selections) {
     const selected = flattenSelections(selections);
@@ -93,14 +100,30 @@ function collectInstallFiles(model, selections, state) {
     return output;
 }
 export async function runFomod(options) {
-    const dependencyResult = await options.api.resolveFileDependencies(options.model.allFileDependencyPaths);
-    const files = dependencyResult?.states || {};
+    let depContext;
+    if (typeof options.resolveDependencies === 'function') {
+        const resolved = await options.resolveDependencies(options.model.allFileDependencyPaths);
+        depContext = {
+            files: resolved?.files || {},
+            allowInactiveFileState: options.allowInactiveFileState,
+            gameVersion: resolved?.gameVersion,
+            fommVersion: resolved?.fommVersion,
+            extenderVersions: resolved?.extenderVersions,
+        };
+    }
+    else {
+        const dependencyResult = await options.api.resolveFileDependencies(options.model.allFileDependencyPaths);
+        depContext = {
+            files: dependencyResult?.states || {},
+            allowInactiveFileState: options.allowInactiveFileState,
+        };
+    }
     let selections = {};
     const stored = options.storedState;
     const hasMatchingStoredState = stored?.schemaVersion === 1
         && stored.protocolVersion === '1.0'
         && stored.configHash === options.configHash;
-    const canReuse = Boolean(hasMatchingStoredState && (options.reuseOnly || isStoredSelectionValid(options.model, stored, files)));
+    const canReuse = Boolean(hasMatchingStoredState && (options.reuseOnly || isStoredSelectionValid(options.model, stored, depContext)));
     if (options.reuseOnly && !canReuse) {
         throw new FomodError('FOMOD_INVALID_CONFIG', 'A compatible saved FOMOD selection is required for silent reuse');
     }
@@ -113,7 +136,7 @@ export async function runFomod(options) {
         let cursor = 0;
         try {
             while (cursor < options.model.steps.length) {
-                const state = replayState(options.model, selections, files, cursor - 1);
+                const state = replayState(options.model, selections, depContext, cursor - 1);
                 if (!evaluateDependency(options.model.moduleDependencies, state))
                     throw new FomodError('FOMOD_INVALID_CONFIG', 'FOMOD module dependencies are not satisfied');
                 const step = options.model.steps[cursor];
@@ -126,7 +149,7 @@ export async function runFomod(options) {
                 const existing = selections[step.id]
                     || step.groups.flatMap((group) => defaultSelections(group, types));
                 const projectedSelections = { ...selections, [step.id]: existing };
-                const projectedState = replayState(options.model, projectedSelections, files, cursor);
+                const projectedState = replayState(options.model, projectedSelections, depContext, cursor);
                 const response = await options.api.requestStep({
                     sessionId,
                     moduleName: options.model.moduleName === 'FOMOD Installer' && options.info?.name
@@ -140,7 +163,7 @@ export async function runFomod(options) {
                     stepName: step.name,
                     stepIndex: cursor,
                     totalSteps: options.model.steps.length,
-                    canGoBack: options.model.steps.slice(0, cursor).some((candidate, index) => evaluateDependency(candidate.visible, replayState(options.model, selections, files, index - 1))),
+                    canGoBack: options.model.steps.slice(0, cursor).some((candidate, index) => evaluateDependency(candidate.visible, replayState(options.model, selections, depContext, index - 1))),
                     isLastStep: options.model.steps.slice(cursor + 1).every((candidate) => !evaluateDependency(candidate.visible, projectedState)),
                     groups: await buildUiGroups(step, new Set(existing), types, options),
                 });
@@ -151,7 +174,7 @@ export async function runFomod(options) {
                     let previous = cursor - 1;
                     while (previous > 0) {
                         const candidate = options.model.steps[previous];
-                        const candidateState = replayState(options.model, selections, files, previous - 1);
+                        const candidateState = replayState(options.model, selections, depContext, previous - 1);
                         if (evaluateDependency(candidate.visible, candidateState))
                             break;
                         delete selections[candidate.id];
@@ -172,7 +195,7 @@ export async function runFomod(options) {
             throw error;
         }
     }
-    const finalState = replayState(options.model, selections, files);
+    const finalState = replayState(options.model, selections, depContext);
     for (const option of selectedOptions(options.model, selections))
         Object.assign(finalState.flags, option.flags);
     const selected = flattenSelections(selections);

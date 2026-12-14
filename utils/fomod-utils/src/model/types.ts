@@ -3,12 +3,14 @@ import type { FomodGroupType, FomodOptionType } from '../protocol/types.js'
 export type Order = 'Explicit' | 'Ascending' | 'Descending'
 
 export interface Dependency {
-  kind: 'all' | 'any' | 'file' | 'flag' | 'unsupported'
+  kind: 'all' | 'any' | 'file' | 'flag' | 'gameVersion' | 'fommVersion' | 'extenderVersion' | 'unsupported'
   children?: Dependency[]
   path?: string
   state?: 'Active' | 'Inactive' | 'Missing'
   flag?: string
   value?: string
+  version?: string
+  extender?: string
   feature?: string
 }
 

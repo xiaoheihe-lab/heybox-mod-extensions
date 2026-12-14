@@ -98,6 +98,22 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
+  extensions/Fallout4:
+    dependencies:
+      '@heybox-mod-extensions/engine-utils':
+        specifier: workspace:*
+        version: link:../../utils/engine-utils
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.1
+      heybox-mod-api:
+        specifier: 1.17.0
+        version: 1.17.0
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
   extensions/Ghostrunner:
     devDependencies:
       heybox-mod-api:
@@ -325,6 +341,22 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
+  extensions/SkyrimSE:
+    dependencies:
+      '@heybox-mod-extensions/engine-utils':
+        specifier: workspace:*
+        version: link:../../utils/engine-utils
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.1
+      heybox-mod-api:
+        specifier: 1.17.0
+        version: 1.17.0
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
   extensions/SlayTheSpire2:
     devDependencies:
       heybox-mod-api:
@@ -431,10 +463,17 @@ importers:
         version: 5.9.3
 
   utils/engine-utils:
+    dependencies:
+      '@heybox-mod-extensions/fomod-utils':
+        specifier: workspace:*
+        version: link:../fomod-utils
     devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.1
       heybox-mod-api:
-        specifier: 1.8.0
-        version: 1.8.0
+        specifier: 1.17.0
+        version: 1.17.0
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
