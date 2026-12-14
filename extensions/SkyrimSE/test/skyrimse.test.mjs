@@ -60,10 +60,22 @@ test('Skyrim SE extension registers game, SKSE64, Engine Fixes, animation tools,
     assert.equal(state.game.id, 489830)
     assert.equal(state.game.executable(), 'SkyrimSE.exe')
     assert.equal(state.game.details.nexusGameDomainName, 'skyrimspecialedition')
+    assert.deepEqual(state.game.localModFeatures, [
+      { modId: 147464, marked: true, mark: { type: 'prerequisite', label: '前置框架' } },
+    ])
 
     await state.game.setup({ gamePath })
     const ini = await fs.readFile(path.join(dir, 'Docs', 'My Games', 'Skyrim Special Edition', 'Skyrim.ini'), 'utf8')
     assert.match(ini, /bInvalidateOlderFiles=1/)
+
+    // getExtensionRequiredMods exposes SKSE64 (modId: 147464) when loader is absent
+    const reqAction = state.actions.get('getExtensionRequiredMods')
+    assert.ok(reqAction)
+    const missingReq = await reqAction()
+    assert.equal(missingReq.installed, false)
+    assert.equal(missingReq.code, 'EXTENSION_REQUIRED_MODS_MISSING')
+    assert.equal(missingReq.requirements[0].modId, '147464')
+    assert.equal(missingReq.requirements[0].fileId, undefined)
 
     const matchAndInstall = async (files) => {
       for (const inst of state.installers) {
@@ -78,13 +90,20 @@ test('Skyrim SE extension registers game, SKSE64, Engine Fixes, animation tools,
     assert.equal(ef2.modTypeId, '489830-root-injector')
     assert.deepEqual(ef2.instructions.map((i) => i.destination), ['d3dx9_42.dll', 'tbb.dll', 'tbbmalloc.dll'])
 
-    // Bare SKSE plugin
+    // Bare SKSE plugin is guarded when skse64_loader.exe is absent, then succeeds once installed
+    await assert.rejects(
+      () => matchAndInstall(['Plugins/po3_Tweaks.dll', 'Plugins/po3_Tweaks.ini']),
+      (err) => err?.code === 'EXTENSION_REQUIRED_MODS_MISSING' && err?.result?.requirements?.[0]?.modId === '147464',
+    )
+    await fs.writeFile(path.join(gamePath, 'skse64_loader.exe'), 'loader')
+    assert.equal((await reqAction()).installed, true)
     const bareSkse = await matchAndInstall(['Plugins/po3_Tweaks.dll', 'Plugins/po3_Tweaks.ini'])
     assert.equal(bareSkse.modTypeId, '489830-xse-plugin')
     assert.deepEqual(bareSkse.instructions.map((i) => i.destination), [
       'Data/SKSE/Plugins/po3_Tweaks.dll',
       'Data/SKSE/Plugins/po3_Tweaks.ini',
     ])
+    await fs.rm(path.join(gamePath, 'skse64_loader.exe'))
 
     // Modern SPID / SkyPatcher / Pandora folders
     const spidRes = await matchAndInstall(['MyMod/SkyPatcher/npc/test.ini', 'MyMod/MyMod_DISTR.ini'])
@@ -98,6 +117,8 @@ test('Skyrim SE extension registers game, SKSE64, Engine Fixes, animation tools,
     for (const id of ['skse64', 'skyrimse-bodyslide', 'skyrimse-pandora', 'skyrimse-nemesis', 'skyrimse-fnis', 'skyrimse-loot', 'skyrimse-sseedit']) {
       assert.ok(state.tools.has(id), `missing tool ${id}`)
     }
+    assert.deepEqual(state.tools.get('skse64').installMod, { source: 'heybox', modId: '147464' })
+    assert.deepEqual(state.tools.get('skyrimse-bodyslide').installMod, { source: 'heybox', modId: '147490' })
 
     // Archive invalidation action is surfaced on uninstalled SKSE64 if INI is missing
     await fs.rm(path.join(dir, 'Docs', 'My Games', 'Skyrim Special Edition', 'Skyrim.ini'))

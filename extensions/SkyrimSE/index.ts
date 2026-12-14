@@ -51,6 +51,7 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
     dataFolder: 'SKSE',
     fomodTag: 'skse',
     website: 'https://skse.silverlock.org/',
+    requirementModId: '147464',
   },
   extraStopFolders: [
     'calientetools',
@@ -71,6 +72,10 @@ export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
       title: 'BodySlide and Outfit Studio',
       description: '身形与服装网格生成工具',
       downloadUrl: 'https://www.nexusmods.com/skyrimspecialedition/mods/201',
+      installMod: {
+        source: 'heybox',
+        modId: '147490',
+      },
       candidatePaths: [
         'Data/CalienteTools/BodySlide/BodySlide x64.exe',
         'Data/CalienteTools/BodySlide/BodySlide.exe',

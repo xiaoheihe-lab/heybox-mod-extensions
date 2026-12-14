@@ -27,7 +27,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// extensions/SkyrimSE/index.ts
+// index.ts
 var index_exports = {};
 __export(index_exports, {
   SKYRIM_SE_PROFILE: () => SKYRIM_SE_PROFILE,
@@ -35,11 +35,11 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 
-// utils/engine-utils/dist/bethesda/ini.js
+// ../../utils/engine-utils/dist/bethesda/ini.js
 var import_node_fs3 = __toESM(require("node:fs"), 1);
 var import_node_path3 = __toESM(require("node:path"), 1);
 
-// utils/engine-utils/dist/bethesda/files.js
+// ../../utils/engine-utils/dist/bethesda/files.js
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
 var import_node_crypto = require("node:crypto");
@@ -115,7 +115,7 @@ function isJunkArchiveEntry(relativePath) {
   return base === ".ds_store" || base === "thumbs.db" || base === "desktop.ini";
 }
 
-// utils/engine-utils/dist/bethesda/paths.js
+// ../../utils/engine-utils/dist/bethesda/paths.js
 var import_node_child_process = require("node:child_process");
 var import_node_fs2 = __toESM(require("node:fs"), 1);
 var import_node_os = __toESM(require("node:os"), 1);
@@ -320,7 +320,7 @@ function expandPathTemplate(template, gamePath) {
   return import_node_path2.default.join(gamePath, expanded);
 }
 
-// utils/engine-utils/dist/bethesda/ini.js
+// ../../utils/engine-utils/dist/bethesda/ini.js
 function iniKey(section, key) {
   return `${section.trim().toLowerCase()}\0${key.trim().toLowerCase()}`;
 }
@@ -586,12 +586,12 @@ function registerBethesdaIniMergers(runtime, profile, resolveGamePath) {
   });
 }
 
-// utils/engine-utils/dist/bethesda/installers.js
+// ../../utils/engine-utils/dist/bethesda/installers.js
 var import_node_crypto2 = __toESM(require("node:crypto"), 1);
 var import_node_fs8 = __toESM(require("node:fs"), 1);
 var import_node_path8 = __toESM(require("node:path"), 1);
 
-// utils/fomod-utils/dist/security/paths.js
+// ../../utils/fomod-utils/dist/security/paths.js
 var DRIVE_OR_UNC = /^(?:[a-z]:|\\\\|\/\/)/i;
 function normalizeArchivePath(input, allowEmpty = false) {
   const raw = String(input ?? "").replace(/\\/g, "/").trim();
@@ -638,7 +638,7 @@ function findFomodRoot(files) {
   };
 }
 
-// utils/fomod-utils/dist/security/xml.js
+// ../../utils/fomod-utils/dist/security/xml.js
 var MAX_XML_BYTES = 2 * 1024 * 1024;
 var MAX_OPTIONS = 2e3;
 function decodeXmlContent(raw) {
@@ -692,7 +692,7 @@ function assertSupportedXmlFeatures(xml, options = {}) {
   throw error;
 }
 
-// utils/fomod-utils/dist/parser/xml-helpers.js
+// ../../utils/fomod-utils/dist/parser/xml-helpers.js
 function list(value) {
   if (value === void 0 || value === null)
     return [];
@@ -713,7 +713,7 @@ function boolAttr(node, name) {
   return attr(node, name, "false").toLowerCase() === "true";
 }
 
-// utils/fomod-utils/dist/parser/module-config.js
+// ../../utils/fomod-utils/dist/parser/module-config.js
 var OPTION_TYPES = /* @__PURE__ */ new Set(["Required", "Recommended", "Optional", "NotUsable", "CouldBeUsable"]);
 var GROUP_TYPES = /* @__PURE__ */ new Set(["SelectAny", "SelectAll", "SelectExactlyOne", "SelectAtMostOne", "SelectAtLeastOne"]);
 var fileOrder = 0;
@@ -885,7 +885,7 @@ function parseModuleConfig(parsed, options = {}) {
   return model;
 }
 
-// utils/fomod-utils/dist/parser/info.js
+// ../../utils/fomod-utils/dist/parser/info.js
 function parseInfoXml(parsed) {
   const root = first(parsed.fomod || parsed.Fomod || parsed.fomodInfo || Object.values(parsed)[0]);
   if (!root || typeof root !== "object")
@@ -898,7 +898,7 @@ function parseInfoXml(parsed) {
   };
 }
 
-// utils/fomod-utils/dist/installer/errors.js
+// ../../utils/fomod-utils/dist/installer/errors.js
 var FomodError = class extends Error {
   code;
   details;
@@ -916,7 +916,7 @@ function asFomodError(error, fallbackCode = "FOMOD_INVALID_CONFIG") {
   return new FomodError(String(value?.code || fallbackCode), String(value?.message || value || "FOMOD installation failed"), value?.details);
 }
 
-// utils/fomod-utils/dist/evaluator/dependencies.js
+// ../../utils/fomod-utils/dist/evaluator/dependencies.js
 function compareVersionAtLeast(actual, required) {
   const req = String(required || "").trim();
   if (!req)
@@ -997,7 +997,7 @@ function resolveOptionType(descriptor, state) {
   return descriptor.defaultType;
 }
 
-// utils/fomod-utils/dist/evaluator/selection.js
+// ../../utils/fomod-utils/dist/evaluator/selection.js
 function defaultSelections(group, optionTypes2) {
   const usable = group.options.filter((option) => optionTypes2[option.id] !== "NotUsable");
   const required = usable.filter((option) => optionTypes2[option.id] === "Required").map((option) => option.id);
@@ -1032,7 +1032,7 @@ function validateStepSelections(step, selectedIds, optionTypes2) {
   return result;
 }
 
-// utils/fomod-utils/dist/installer/files.js
+// ../../utils/fomod-utils/dist/installer/files.js
 function expandFileItems(items, archiveFiles, packageRoot) {
   const byLower = new Map(archiveFiles.map((source) => [source.replace(/\\/g, "/").toLowerCase(), source]));
   const mappings = [];
@@ -1083,7 +1083,7 @@ function expandFileItems(items, archiveFiles, packageRoot) {
   }));
 }
 
-// utils/fomod-utils/dist/installer/images.js
+// ../../utils/fomod-utils/dist/installer/images.js
 var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 var MIME_BY_EXT = {
   png: "image/png",
@@ -1111,7 +1111,7 @@ async function loadImageDataUrl(imagePath, packageRoot, stagingPath, pathApi, fs
   }
 }
 
-// utils/fomod-utils/dist/installer/run.js
+// ../../utils/fomod-utils/dist/installer/run.js
 function flattenSelections(selections) {
   return new Set(Object.values(selections).flat());
 }
@@ -1317,7 +1317,7 @@ async function runFomod(options) {
   return { instructions, state };
 }
 
-// utils/fomod-utils/dist/installer/register.js
+// ../../utils/fomod-utils/dist/installer/register.js
 async function sha256(value) {
   const bytes = new TextEncoder().encode(value);
   const cryptoApi = globalThis.crypto?.subtle;
@@ -1396,7 +1396,7 @@ function registerFomodInstaller(contextValue, options) {
   });
 }
 
-// utils/engine-utils/dist/bethesda/peVersion.js
+// ../../utils/engine-utils/dist/bethesda/peVersion.js
 var import_node_fs4 = __toESM(require("node:fs"), 1);
 var import_node_path4 = __toESM(require("node:path"), 1);
 function readResourceDirectoryEntries(buf, dirOffset) {
@@ -1553,11 +1553,11 @@ async function readInstalledScriptExtenderVersion(gamePath, loaderExe) {
   return readPeFileVersion(import_node_path4.default.join(gamePath, loaderExe));
 }
 
-// utils/engine-utils/dist/bethesda/plugins.js
+// ../../utils/engine-utils/dist/bethesda/plugins.js
 var import_node_fs7 = __toESM(require("node:fs"), 1);
 var import_node_path7 = __toESM(require("node:path"), 1);
 
-// utils/engine-utils/dist/bethesda/archiveParser.js
+// ../../utils/engine-utils/dist/bethesda/archiveParser.js
 var import_node_fs5 = __toESM(require("node:fs"), 1);
 var import_node_path5 = __toESM(require("node:path"), 1);
 var ARCHIVE_HEADER_BYTES = 8;
@@ -1721,7 +1721,7 @@ async function findIncompatibleDataArchives(profile, gamePath) {
   return issues;
 }
 
-// utils/engine-utils/dist/bethesda/pluginParser.js
+// ../../utils/engine-utils/dist/bethesda/pluginParser.js
 var import_node_fs6 = __toESM(require("node:fs"), 1);
 var import_node_path6 = __toESM(require("node:path"), 1);
 var TES4_HEADER_SIZE = 24;
@@ -1860,7 +1860,7 @@ async function parseBethesdaPluginHeader(filePath, supportsEsl) {
   }
 }
 
-// utils/engine-utils/dist/bethesda/plugins.js
+// ../../utils/engine-utils/dist/bethesda/plugins.js
 var HEADER_COMMENT = "# Automatically generated by Heybox Mod Manager";
 var PLUGIN_EXTENSIONS_ESL = /* @__PURE__ */ new Set([".esm", ".esp", ".esl"]);
 var PLUGIN_EXTENSIONS_BASE = /* @__PURE__ */ new Set([".esm", ".esp"]);
@@ -2310,7 +2310,7 @@ function autoSortPlugins(plugins, nativeOrder) {
   return [...natives, ...sortedMasters, ...sortedRegulars];
 }
 
-// utils/engine-utils/dist/bethesda/installers.js
+// ../../utils/engine-utils/dist/bethesda/installers.js
 var DEFAULT_FOMM_VERSION = "0.65.21";
 var INSTALL_CANCELLED = "\u7528\u6237\u53D6\u6D88\u5B89\u88C5";
 var ARCHIVE_ROOT_CANCELLED_CODE = "ARCHIVE_ROOT_CANCELLED";
@@ -3350,7 +3350,7 @@ function registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath,
   });
 }
 
-// utils/engine-utils/dist/bethesda/loadOrder.js
+// ../../utils/engine-utils/dist/bethesda/loadOrder.js
 var import_node_path9 = __toESM(require("node:path"), 1);
 var BETHESDA_LOAD_ORDER_PROVIDER_ID = "bethesda-plugins";
 var BETHESDA_PLUGINS_ATTRIBUTE = "bethesdaPluginFiles";
@@ -3653,7 +3653,7 @@ function registerBethesdaLoadOrder(runtime, profile, modTypes, resolveGamePath) 
   return { syncFromDisk };
 }
 
-// utils/engine-utils/dist/bethesda/requirements.js
+// ../../utils/engine-utils/dist/bethesda/requirements.js
 var import_node_path10 = __toESM(require("node:path"), 1);
 var BETHESDA_REQUIRED_MODS_CODE = "EXTENSION_REQUIRED_MODS_MISSING";
 function escapeRegExp(text2) {
@@ -3866,7 +3866,7 @@ function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePa
   };
 }
 
-// utils/engine-utils/dist/bethesda/tools.js
+// ../../utils/engine-utils/dist/bethesda/tools.js
 var import_node_path11 = __toESM(require("node:path"), 1);
 var BETHESDA_ENABLE_ARCHIVE_INVALIDATION_ACTION = "enableBethesdaArchiveInvalidation";
 function modHasPathMatching(mod, pattern) {
@@ -4049,7 +4049,7 @@ function registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderContr
   }
 }
 
-// utils/engine-utils/dist/bethesda/types.js
+// ../../utils/engine-utils/dist/bethesda/types.js
 function createBethesdaModTypeIds(steamAppId) {
   const prefix = String(steamAppId);
   return {
@@ -4063,7 +4063,7 @@ function createBethesdaModTypeIds(steamAppId) {
   };
 }
 
-// utils/engine-utils/dist/bethesda/index.js
+// ../../utils/engine-utils/dist/bethesda/index.js
 function buildBethesdaExternalRoots(profile) {
   const roots = [];
   const seen = /* @__PURE__ */ new Set();
@@ -4139,7 +4139,7 @@ function registerBethesdaGame(context, profile) {
   return true;
 }
 
-// extensions/SkyrimSE/index.ts
+// index.ts
 var SKYRIM_SE_PROFILE = {
   steamAppId: 489830,
   name: "The Elder Scrolls V: Skyrim Special Edition",
@@ -4186,7 +4186,8 @@ var SKYRIM_SE_PROFILE = {
     dllPrefix: "skse64_",
     dataFolder: "SKSE",
     fomodTag: "skse",
-    website: "https://skse.silverlock.org/"
+    website: "https://skse.silverlock.org/",
+    requirementModId: "147464"
   },
   extraStopFolders: [
     "calientetools",
@@ -4207,6 +4208,10 @@ var SKYRIM_SE_PROFILE = {
       title: "BodySlide and Outfit Studio",
       description: "\u8EAB\u5F62\u4E0E\u670D\u88C5\u7F51\u683C\u751F\u6210\u5DE5\u5177",
       downloadUrl: "https://www.nexusmods.com/skyrimspecialedition/mods/201",
+      installMod: {
+        source: "heybox",
+        modId: "147490"
+      },
       candidatePaths: [
         "Data/CalienteTools/BodySlide/BodySlide x64.exe",
         "Data/CalienteTools/BodySlide/BodySlide.exe"
