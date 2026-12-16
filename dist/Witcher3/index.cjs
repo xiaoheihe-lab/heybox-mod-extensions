@@ -1171,7 +1171,27 @@ function registerType(context, id, typePriority, installerPriority, name, test, 
   context.registerModType(id, typePriority, supported, () => "{gamePath}", test, { name });
   context.registerInstaller(id, installerPriority, test, install);
 }
-async function findGame(context) {
+var EPIC_CATALOG_NAMESPACES = ["14ee004dadc142faaaece5a6270fb628"];
+async function findGame(context, queryCtx) {
+  const injectedQueryPath = typeof queryCtx?.gamePath === "string" ? queryCtx.gamePath.trim() : "";
+  if (injectedQueryPath) return injectedQueryPath;
+  const activeCtx = context.platform;
+  if (typeof activeCtx?.gamePath === "string" && activeCtx.gamePath.trim()) {
+    return activeCtx.gamePath.trim();
+  }
+  const helper = context.api?.util?.GameStoreHelper;
+  const preferredPlatform = String(queryCtx?.platform || activeCtx?.platform || "").trim().toLowerCase();
+  if (typeof helper?.findByStore === "function") {
+    const steamQueries = [{ store: "steam", appId: GAME_ID }];
+    const epicQueries = EPIC_CATALOG_NAMESPACES.map((catalogNamespace) => ({ store: "epic", catalogNamespace }));
+    const ordered = preferredPlatform === "epic" ? [...epicQueries, ...steamQueries] : [...steamQueries, ...epicQueries];
+    try {
+      const found = await helper.findByStore(ordered);
+      if (found?.gamePath) return found.gamePath;
+    } catch {
+    }
+  }
+  if (preferredPlatform === "epic") return void 0;
   return (await context.api.util.GameStoreHelper.findByAppId(STORE_IDS))?.gamePath;
 }
 function uniqueModName(options) {
@@ -1188,14 +1208,23 @@ function main(context) {
     id: GAME_ID,
     name: GAME_NAME,
     executable: (discoveredPath) => determineExecutable(discoveredPath || selectedGamePath),
-    queryPath: async () => {
-      selectedGamePath = await findGame(context);
+    queryPath: async (queryCtx) => {
+      selectedGamePath = await findGame(context, queryCtx);
       return selectedGamePath;
     },
     setup: async (discovery) => {
       selectedGamePath = discovery.path || discovery.gamePath || await resolveGamePath();
       return scriptMerger.getRequiredMods(selectedGamePath);
     },
+    externalRoots: [
+      {
+        id: "documents-witcher3",
+        label: "\u6587\u6863 (The Witcher 3)",
+        root: "documents",
+        subPath: "The Witcher 3",
+        sharedAcrossPlatforms: true
+      }
+    ],
     localModFeatures: scriptMerger.getLocalModFeatures(),
     requiredFiles: [],
     environment: { SteamAPPId: String(GAME_ID) },

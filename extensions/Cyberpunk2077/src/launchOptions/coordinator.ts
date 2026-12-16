@@ -14,6 +14,24 @@ export class RedmodSteamLaunchOptionCoordinator {
   public async afterDeploy(entries: LoadOrderEntry[]): Promise<void> {
     if (!entries.some((entry) => entry.enabled)) return
 
+    const activePlatform = String(
+      (this.context as { platform?: { platform?: string } }).platform?.platform || '',
+    ).trim().toLowerCase()
+    if (activePlatform && activePlatform !== 'steam') {
+      const reason = `REDmod 模组已部署完成。当前为 ${activePlatform === 'epic' ? 'Epic' : activePlatform} 平台，请在对应启动器（如 Epic Games Launcher 设置 → 管理游戏 → 额外命令行参数）中添加 ${REDMOD_STEAM_ARGUMENT} 后启动游戏。`
+      const launchUtil = (
+        this.context.api?.util as {
+          launch?: { guideLaunchArguments?: (input: { args: string; reason: string }) => Promise<unknown> }
+        }
+      )?.launch
+      if (typeof launchUtil?.guideLaunchArguments === 'function') {
+        await launchUtil.guideLaunchArguments({ args: REDMOD_STEAM_ARGUMENT, reason }).catch(() => undefined)
+      } else {
+        notify(this.context, '请为 REDmod 配置启动参数', reason, 'info')
+      }
+      return
+    }
+
     try {
       const current = await this.context.api.util.steam.getLaunchOptions(GAME_ID)
       if (current.length === 0) {

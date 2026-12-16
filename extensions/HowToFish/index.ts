@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 import type { IExtensionContext } from 'heybox-mod-api'
 import path from 'path'
 
@@ -201,9 +202,8 @@ async function fileExists(context: IExtensionContext, filePath: string): Promise
   }
 }
 
-async function findGamePath(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(STEAM_APP_ID)
-  return game?.gamePath
+async function findGamePath(context: IExtensionContext, queryCtx?: ExtensionQueryPathContext): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(context, { steamAppIds: [STEAM_APP_ID] }, queryCtx)
 }
 
 function getMelonBepInExBridgeRequirement() {
@@ -255,7 +255,7 @@ async function getExtensionRequiredMods(context: IExtensionContext, gamePath?: s
 async function main(context: IExtensionContext): Promise<boolean> {
   context.registerGame({
     id: GAME_ID, name: GAME_NAME, executable: EXECUTABLE,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => findGamePath(context, queryCtx),
     requiredFiles: [`${GAME_SUBDIRECTORY}/${EXECUTABLE}`],
     setup: async (discovery: any) => getExtensionRequiredMods(context, String(discovery?.path || discovery?.gamePath || '')),
     localModFeatures: [

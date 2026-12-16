@@ -1,4 +1,21 @@
 {
   "appid": "3764200",
-  "api_version": "1.8.0"
+  "api_version": "1.8.0",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "3764200"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    },
+    "epic": {
+      "catalogNamespaces": [
+        "cdf68ea2cdbd443ca0bd1de2d9cfea68",
+        "d21419f9ec5d40e189ac5a5681d388d5"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  }
 }

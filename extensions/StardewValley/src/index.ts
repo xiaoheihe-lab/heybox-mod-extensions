@@ -293,7 +293,21 @@ function main(context: IExtensionContext) {
   const setSmapiExePath = (filePath: string) => {
     cachedSmapiExePath = String(filePath || '')
   }
-  const queryPath = async () => {
+  const activePlatform = String(
+    (context as { platform?: { platform?: string; gamePath?: string } }).platform?.platform || '',
+  ).trim().toLowerCase()
+  const isSteamInstance = !activePlatform || activePlatform === 'steam'
+  const queryPath = async (queryCtx?: { platform?: string; gamePath?: string }) => {
+    const injectedQueryPath = typeof queryCtx?.gamePath === 'string' ? queryCtx.gamePath.trim() : ''
+    if (injectedQueryPath) {
+      cachedGamePath = injectedQueryPath
+      return cachedGamePath
+    }
+    const injectedCtxPath = (context as { platform?: { gamePath?: string } }).platform?.gamePath
+    if (typeof injectedCtxPath === 'string' && injectedCtxPath.trim()) {
+      cachedGamePath = injectedCtxPath.trim()
+      return cachedGamePath
+    }
     const found = await context.api.util.GameStoreHelper.findByAppId([
       String(STEAM_APPID),
       '1453375253',
@@ -401,6 +415,37 @@ function main(context: IExtensionContext) {
     const smapiExePath = cachedSmapiExePath || await resolveSmapiExePath()
     if (!smapiExePath) return
 
+    if (!isSteamInstance) {
+      const reason = `SMAPI 已安装。当前为非 Steam 平台，请直接运行 ${smapiExecutable()} 启动游戏以加载模组。`
+      const launchUtil = (
+        context.api?.util as {
+          launch?: {
+            guideLaunchArguments?: (input: {
+              args: string
+              reason: string
+              alternativeExecutable?: string
+            }) => Promise<unknown>
+          }
+        }
+      )?.launch
+      if (typeof launchUtil?.guideLaunchArguments === 'function') {
+        await launchUtil.guideLaunchArguments({
+          args: '',
+          reason,
+          alternativeExecutable: smapiExePath,
+        }).catch(() => undefined)
+      } else {
+        context.api.util.ui.notify({
+          type: 'non_steam_smapi_launch_hint',
+          display: 'toast',
+          variant: 'info',
+          title: '请通过 SMAPI 启动游戏',
+          content: reason,
+        })
+      }
+      return
+    }
+
     const expected = buildSmapiSteamLaunchOptions(smapiExePath)
     const current = await context.api.util.steam.getLaunchOptions(STEAM_APPID)
     if (current.length > 0 && current.every((entry: any) => String(entry?.launchOptions || '') === expected)) {
@@ -442,6 +487,7 @@ function main(context: IExtensionContext) {
 
   async function clearSmapiSteamLaunchOptions(payload: any) {
     if (Number(payload?.mod_id ?? payload?.modId ?? 0) !== SMAPI_MOD_ID) return
+    if (!isSteamInstance) return
 
     const current = await context.api.util.steam.getLaunchOptions(STEAM_APPID)
     if (current.length > 0 && current.every((entry: any) => String(entry?.launchOptions || '') === '')) {

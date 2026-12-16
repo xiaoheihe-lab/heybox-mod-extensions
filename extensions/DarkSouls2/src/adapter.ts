@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 import type { IExtensionContext, InstallerInstall, InstallerTest } from 'heybox-mod-api'
 import {
   DINPUT8_CHAIN_RELPATH,
@@ -592,7 +593,7 @@ async function detectExistingLoaderNotice(
 }
 
 export async function getLoaderStatus(context: IExtensionContext, game: SoulsGame, gamePath?: string) {
-  const resolved = String(gamePath || (await context.api.util.GameStoreHelper.findByAppId(game.appid))?.gamePath || '')
+  const resolved = String(gamePath || (await resolveMultiPlatformGamePath(context, { steamAppIds: [game.appid] })) || '')
   const join = context.api.util.path.join
   const directory = resolved ? join(resolved, game.directory) : ''
   const files = requiredLoaderFiles(game)
@@ -730,7 +731,7 @@ export function registerSoulsGame(context: IExtensionContext, game: SoulsGame): 
     name: game.name,
     executable: game.executable,
     requiredFiles: [game.executable],
-    queryPath: async () => (await context.api.util.GameStoreHelper.findByAppId(game.appid))?.gamePath,
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => resolveMultiPlatformGamePath(context, { steamAppIds: [game.appid] }, queryCtx),
     environment: { SteamAPPId: String(game.appid) },
     details: { steamAppId: game.appid, nexusGameDomainName: game.nexusDomain },
     setup: (discovery: { path?: string }) => getRequiredMods(context, game, discovery?.path),

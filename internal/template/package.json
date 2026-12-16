@@ -8,8 +8,11 @@
     "lint": "tsc --noEmit",
     "test": "echo \"no tests\""
   },
+  "dependencies": {
+    "@heybox-mod-extensions/shared-utils": "workspace:*"
+  },
   "devDependencies": {
-    "heybox-mod-api": "1.6.0-alpha1",
+    "heybox-mod-api": "1.17.0",
     "typescript": "^5.7.0"
   }
 }

@@ -17,7 +17,7 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// index.ts
+// extensions/PhantomBladeZero/index.ts
 var index_exports = {};
 __export(index_exports, {
   default: () => src_default,
@@ -52,7 +52,7 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 
-// src/constants.ts
+// extensions/PhantomBladeZero/src/constants.ts
 var GAME_ID = 4115450;
 var GAME_NAME = "Phantom Blade Zero";
 var EXECUTABLE = "platform/steam/PBZ.exe";
@@ -127,7 +127,7 @@ var INSTALLER_PRIORITY = {
   root: 40
 };
 
-// src/paths.ts
+// extensions/PhantomBladeZero/src/paths.ts
 var path = require("path");
 function normalizeArchivePath(filePath) {
   return String(filePath || "").replace(/\\/g, "/").replace(/^\/+/, "");
@@ -184,7 +184,7 @@ function getStagingSourcePath(file, stagingPath, sourcePathByFile) {
   return path.join(String(stagingPath || ""), file);
 }
 
-// src/installers.ts
+// extensions/PhantomBladeZero/src/installers.ts
 var PATCH_EXTENSIONS = [".pak", ".ucas", ".utoc", ".sig"];
 var FOMOD_CONFIG = /(^|\/)fomod\/moduleconfig\.xml$/i;
 var CONTENT_MARKERS = new Set(CONTENT_ROOT_DIRECTORIES.map((directory) => directory.toLowerCase()));
@@ -956,7 +956,7 @@ function installRoot(files) {
   return { instructions, modType: MOD_TYPE_ROOT };
 }
 
-// src/policy.ts
+// extensions/PhantomBladeZero/src/policy.ts
 var MUTABLE_UE4SS_FILES = /* @__PURE__ */ new Set([
   `${BINARIES_PATH}/ue4ss/${UE4SS_SETTINGS}`.toLowerCase(),
   `${BINARIES_PATH}/ue4ss/Mods/${MODS_FILE_BACKUP}`.toLowerCase()
@@ -975,7 +975,7 @@ function applyMutableFilePolicies(result) {
   };
 }
 
-// src/modTypes.ts
+// extensions/PhantomBladeZero/src/modTypes.ts
 function isPhantomBladeZero(gameId) {
   return Number(gameId) === GAME_ID;
 }
@@ -1106,7 +1106,83 @@ function registerPhantomBladeZeroModTypes(context) {
   );
 }
 
-// src/requirements.ts
+// utils/shared-utils/dist/platform.js
+function getActivePlatformContext(context) {
+  const candidate = context?.platform;
+  if (!candidate || typeof candidate !== "object")
+    return void 0;
+  if (typeof candidate.platform !== "string" || !candidate.platform.trim())
+    return void 0;
+  return candidate;
+}
+function buildStoreQueries(config, preferredPlatform) {
+  const steamQueries = (config.steamAppIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((appId) => ({ store: "steam", appId }));
+  const epicQueries = [
+    ...(config.epicCatalogNamespaces ?? []).map((ns) => String(ns).trim()).filter(Boolean).map((catalogNamespace) => ({ store: "epic", catalogNamespace })),
+    ...(config.epicAppNames ?? []).map((name) => String(name).trim()).filter(Boolean).map((appName) => ({ store: "epic", appName })),
+    ...(config.epicCatalogItemIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((catalogItemId) => ({ store: "epic", catalogItemId }))
+  ];
+  const gogQueries = (config.gogProductIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((productId) => ({ store: "gog", productId }));
+  const xboxQueries = (config.xboxPackageFamilyNames ?? []).map((id) => String(id).trim()).filter(Boolean).map((packageFamilyName) => ({ store: "xbox", packageFamilyName }));
+  const extraQueries = [...config.extraQueries ?? []];
+  if (preferredPlatform === "epic") {
+    return [...epicQueries, ...steamQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "gog") {
+    return [...gogQueries, ...steamQueries, ...epicQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "xbox") {
+    return [...xboxQueries, ...steamQueries, ...epicQueries, ...gogQueries, ...extraQueries];
+  }
+  return [...steamQueries, ...epicQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+}
+async function resolveMultiPlatformGamePath(context, config, queryContext) {
+  const injectedFromQuery = typeof queryContext?.gamePath === "string" ? queryContext.gamePath.trim() : "";
+  if (injectedFromQuery)
+    return injectedFromQuery;
+  const activeCtx = getActivePlatformContext(context);
+  const injectedFromContext = typeof activeCtx?.gamePath === "string" ? activeCtx.gamePath.trim() : "";
+  if (injectedFromContext)
+    return injectedFromContext;
+  const storeHelper = context?.api?.util?.GameStoreHelper;
+  if (!storeHelper)
+    return void 0;
+  const preferredPlatform = queryContext?.platform ?? activeCtx?.platform;
+  const queries = buildStoreQueries(config, preferredPlatform);
+  if (typeof storeHelper.findByStore === "function" && queries.length > 0) {
+    try {
+      const found = await storeHelper.findByStore(queries);
+      if (found?.gamePath && found.gamePath.trim()) {
+        return found.gamePath.trim();
+      }
+    } catch {
+    }
+  }
+  const rawSteamIds = (config.steamAppIds ?? []).filter((id) => String(id ?? "").trim().length > 0);
+  if (rawSteamIds.length > 0 && typeof storeHelper.findByAppId === "function") {
+    const candidates = [
+      rawSteamIds.length === 1 ? rawSteamIds[0] : [...rawSteamIds]
+    ];
+    if (rawSteamIds.length === 1) {
+      const single = rawSteamIds[0];
+      const alt = typeof single === "number" ? String(single) : /^[1-9]\d*$/.test(single) ? Number(single) : void 0;
+      if (alt !== void 0)
+        candidates.push(alt);
+    }
+    for (const arg of candidates) {
+      try {
+        const found = await storeHelper.findByAppId(arg);
+        if (found?.gamePath && found.gamePath.trim()) {
+          return found.gamePath.trim();
+        }
+      } catch {
+      }
+    }
+  }
+  return void 0;
+}
+
+// extensions/PhantomBladeZero/src/requirements.ts
 async function pathExists(context, filePath, kind = "isFile") {
   try {
     const stat = await context.api.util.fs.stat(filePath);
@@ -1115,9 +1191,13 @@ async function pathExists(context, filePath, kind = "isFile") {
     return false;
   }
 }
-async function findGamePath(context) {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID);
-  return game?.gamePath;
+var EPIC_CATALOG_NAMESPACES = ["8d51845827ea4ad0a117cefd9eb23bd2"];
+async function findGamePath(context, queryCtx) {
+  return resolveMultiPlatformGamePath(
+    context,
+    { steamAppIds: [GAME_ID], epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES },
+    queryCtx
+  );
 }
 function getRequirementItems() {
   return [
@@ -1209,14 +1289,14 @@ async function setupExtension(context, gamePath) {
   return getExtensionRequiredMods(context, resolved);
 }
 
-// src/index.ts
+// extensions/PhantomBladeZero/src/index.ts
 async function main(context) {
   context.registerGame({
     id: GAME_ID,
     name: GAME_NAME,
     shortName: "PBZ",
     executable: EXECUTABLE,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx) => findGamePath(context, queryCtx),
     requiredFiles: [EXECUTABLE, "ProjectPBZ/Content/Paks"],
     setup: async (discovery) => setupExtension(context, String(discovery?.path || "")),
     localModFeatures: getLocalModFeatures(),

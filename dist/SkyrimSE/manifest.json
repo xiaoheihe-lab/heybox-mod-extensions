@@ -1,4 +1,23 @@
 {
   "appid": "489830",
-  "api_version": "1.25.0"
+  "api_version": "1.25.0",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "489830"
+      ],
+      "support": "full",
+      "layoutGroup": "bethesda-steam"
+    },
+    "epic": {
+      "catalogNamespaces": [
+        "c8738a4d1ead40368eab9688b3c7d737"
+      ],
+      "support": "partial",
+      "layoutGroup": "bethesda-epic",
+      "limitations": [
+        "Epic 版暂不支持 SKSE64 脚本扩展插件，仅支持材质、模型与常规 ESP/ESL/BSA 模组"
+      ]
+    }
+  }
 }

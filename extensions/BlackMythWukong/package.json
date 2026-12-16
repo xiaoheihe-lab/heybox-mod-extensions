@@ -12,6 +12,7 @@
     "@heybox-mod-extensions/fomod-utils": "workspace:*"
   },
   "devDependencies": {
+    "@heybox-mod-extensions/shared-utils": "workspace:*",
     "heybox-mod-api": "1.17.0",
     "typescript": "^5.7.0"
   }

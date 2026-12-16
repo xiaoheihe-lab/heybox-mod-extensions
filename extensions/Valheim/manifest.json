@@ -1,1 +1,13 @@
-{"appid":"892970","api_version":"1.17.0"}
+{
+  "appid": "892970",
+  "api_version": "1.17.0",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "892970"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  }
+}

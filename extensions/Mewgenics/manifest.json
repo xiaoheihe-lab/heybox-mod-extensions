@@ -1,4 +1,13 @@
 {
   "appid": "686060",
-  "api_version": "1.23.0"
+  "api_version": "1.23.0",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "686060"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  }
 }

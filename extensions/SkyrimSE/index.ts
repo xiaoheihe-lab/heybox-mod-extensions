@@ -6,6 +6,8 @@ import {
 
 export const SKYRIM_SE_PROFILE: BethesdaGameProfile = {
   steamAppId: 489830,
+  epicCatalogNamespaces: ['c8738a4d1ead40368eab9688b3c7d737'],
+  unsupportedScriptExtenderPlatforms: ['epic', 'xbox'],
   name: 'The Elder Scrolls V: Skyrim Special Edition',
   shortName: 'Skyrim SE',
   nexusGameDomainName: 'skyrimspecialedition',

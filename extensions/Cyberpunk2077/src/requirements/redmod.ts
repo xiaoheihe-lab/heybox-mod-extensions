@@ -20,6 +20,23 @@ async function fileExists(context: IExtensionContext, filePath: string): Promise
 }
 
 async function resolveGamePath(context: IExtensionContext): Promise<string> {
+  const injected = (context as { platform?: { gamePath?: string } }).platform?.gamePath
+  if (typeof injected === 'string' && injected.trim()) return injected.trim()
+  const helper = context.api?.util?.GameStoreHelper as
+    | (IExtensionContext['api']['util']['GameStoreHelper'] & {
+        findByStore?: (queries: Array<Record<string, unknown>>) => Promise<{ gamePath?: string } | null | undefined>
+      })
+    | undefined
+  const activePlatform = String((context as { platform?: { platform?: string } }).platform?.platform || '').trim().toLowerCase()
+  if (typeof helper?.findByStore === 'function') {
+    const epicQueries = [
+      { store: 'epic', catalogNamespace: '77f2b98e2cef40c8a7437518bfac20e7' },
+      { store: 'epic', appName: 'Ginger' },
+    ]
+    const steamQueries = [{ store: 'steam', appId: GAME_ID }]
+    const found = await helper.findByStore(activePlatform === 'epic' ? [...epicQueries, ...steamQueries] : [...steamQueries, ...epicQueries]).catch(() => undefined)
+    if (found?.gamePath) return String(found.gamePath)
+  }
   return String((await context.api.util.GameStoreHelper.findByAppId(GAME_ID))?.gamePath || '')
 }
 

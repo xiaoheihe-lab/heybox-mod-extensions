@@ -1,6 +1,10 @@
 import fs from 'fs'
 import path from 'path'
 import type { IExtensionContext } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 
 const GAME_ID = 262060
 const GAME_NAME = 'Darkest Dungeon'
@@ -222,9 +226,17 @@ async function readProjectTitleFromFile(
   return title
 }
 
-async function findGame(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  return game?.gamePath
+const EPIC_CATALOG_NAMESPACES = ['21916c391ae4425d8f6cce2382aebd0c'] as const
+
+async function findGame(
+  context: IExtensionContext,
+  queryCtx?: ExtensionQueryPathContext,
+): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(
+    context,
+    { steamAppIds: [GAME_ID], epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES },
+    queryCtx,
+  )
 }
 
 function testDarkestDungeonMod(files: string[], gameId: number | string): { supported: boolean; requiredFiles: string[] } {
@@ -490,7 +502,7 @@ async function main(context: IExtensionContext): Promise<void> {
     name: GAME_NAME,
     shortName: GAME_NAME,
     executable: EXECUTABLE,
-    queryPath: () => findGame(context),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => findGame(context, queryCtx),
     modPath: MODS_DIR,
     modPathIsRelative: true,
     requiredFiles: [EXECUTABLE],

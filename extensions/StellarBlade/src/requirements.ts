@@ -1,5 +1,9 @@
 import type { IExtensionContext } from 'heybox-mod-api'
 import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
+import {
   GAME_ID,
   MOD_TYPE_UE4SS,
   UE4SS_DLL,
@@ -24,9 +28,22 @@ async function fileExists(context: IExtensionContext, filePath: string): Promise
   }
 }
 
-export async function findGamePath(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  return game?.gamePath
+const EPIC_CATALOG_NAMESPACES = ['321685d747d24252b113786aecadd53e'] as const
+const EPIC_APP_NAMES = ['4013d48a20c1403282fc9d1453ec8f5a'] as const
+
+export async function findGamePath(
+  context: IExtensionContext,
+  queryCtx?: ExtensionQueryPathContext,
+): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(
+    context,
+    {
+      steamAppIds: [GAME_ID],
+      epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES,
+      epicAppNames: EPIC_APP_NAMES,
+    },
+    queryCtx,
+  )
 }
 
 function requirement(

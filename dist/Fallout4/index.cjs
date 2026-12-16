@@ -120,13 +120,22 @@ var import_node_child_process = require("node:child_process");
 var import_node_fs2 = __toESM(require("node:fs"), 1);
 var import_node_os = __toESM(require("node:os"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
-async function detectBethesdaStore(gamePath) {
+function normalizeBethesdaStore(platform) {
+  const clean = String(platform || "").trim().toLowerCase();
+  if (clean === "steam" || clean === "gog" || clean === "epic" || clean === "xbox")
+    return clean;
+  return void 0;
+}
+async function detectBethesdaStore(gamePath, activePlatform) {
+  const explicit = normalizeBethesdaStore(activePlatform);
+  if (explicit)
+    return explicit;
   if (!gamePath)
     return "steam";
-  if (await isRegularFile(import_node_path2.default.join(gamePath, "appxmanifest.xml")))
-    return "xbox";
   if (await isDirectory(import_node_path2.default.join(gamePath, ".egstore")))
     return "epic";
+  if (await isRegularFile(import_node_path2.default.join(gamePath, "appxmanifest.xml")))
+    return "xbox";
   try {
     const entries = await import_node_fs2.default.promises.readdir(gamePath);
     if (entries.some((name) => /^goggame-\d+\.info$/i.test(name)))
@@ -226,7 +235,7 @@ async function getLocalAppDataRoots(envKey) {
   return Array.from(new Set(candidates.filter(Boolean).map((root) => import_node_path2.default.resolve(root))));
 }
 async function resolveMyGamesDir(profile, gamePath) {
-  const store = await detectBethesdaStore(gamePath);
+  const store = await detectBethesdaStore(gamePath, profile.activeStoreOverride);
   const folder = profile.storeFolderOverrides?.[store]?.myGamesFolder || profile.myGamesFolder;
   const roots = await getDocumentsRoots(profile.envDocumentsKey);
   if (roots.length === 1)
@@ -239,7 +248,7 @@ async function resolveMyGamesDir(profile, gamePath) {
   return import_node_path2.default.join(roots[0], "My Games", folder);
 }
 async function resolveLocalAppDataDir(profile, gamePath) {
-  const store = await detectBethesdaStore(gamePath);
+  const store = await detectBethesdaStore(gamePath, profile.activeStoreOverride);
   const folder = profile.storeFolderOverrides?.[store]?.localAppDataFolder || profile.localAppDataFolder;
   const roots = await getLocalAppDataRoots(profile.envLocalAppDataKey);
   if (roots.length === 1)
@@ -296,15 +305,49 @@ async function readWindowsRegistryValue(subKey, valueName) {
     });
   });
 }
-async function discoverBethesdaGamePath(context, profile) {
-  try {
-    const found = await context.api.util.GameStoreHelper.findByAppId(profile.steamAppId);
-    if (found?.gamePath && await isDirectory(found.gamePath)) {
-      return found.gamePath;
-    }
-  } catch {
+async function discoverBethesdaGamePath(context, profile, queryContext) {
+  const injectedQueryPath = typeof queryContext?.gamePath === "string" ? queryContext.gamePath.trim() : "";
+  if (injectedQueryPath && await isDirectory(injectedQueryPath)) {
+    return injectedQueryPath;
   }
-  if (profile.registrySubKey) {
+  const activePlatformCtx = context.platform;
+  const injectedCtxPath = typeof activePlatformCtx?.gamePath === "string" ? activePlatformCtx.gamePath.trim() : "";
+  if (injectedCtxPath && await isDirectory(injectedCtxPath)) {
+    return injectedCtxPath;
+  }
+  const preferredPlatform = normalizeBethesdaStore(queryContext?.platform || activePlatformCtx?.platform || profile.activeStoreOverride);
+  const storeHelper = context.api?.util?.GameStoreHelper;
+  if (typeof storeHelper?.findByStore === "function") {
+    const steamQueries = [{ store: "steam", appId: profile.steamAppId }];
+    const epicQueries = [
+      ...(profile.epicCatalogNamespaces ?? []).map((catalogNamespace) => ({
+        store: "epic",
+        catalogNamespace
+      })),
+      ...(profile.epicAppNames ?? []).map((appName) => ({
+        store: "epic",
+        appName
+      }))
+    ];
+    const orderedQueries = preferredPlatform === "epic" ? [...epicQueries, ...steamQueries] : [...steamQueries, ...epicQueries];
+    try {
+      const found = await storeHelper.findByStore(orderedQueries);
+      if (found?.gamePath && await isDirectory(found.gamePath)) {
+        return found.gamePath;
+      }
+    } catch {
+    }
+  }
+  if (preferredPlatform !== "epic") {
+    try {
+      const found = await context.api.util.GameStoreHelper.findByAppId(profile.steamAppId);
+      if (found?.gamePath && await isDirectory(found.gamePath)) {
+        return found.gamePath;
+      }
+    } catch {
+    }
+  }
+  if (profile.registrySubKey && preferredPlatform !== "epic") {
     const regPath = await readWindowsRegistryValue(profile.registrySubKey, profile.registryValueName || "Installed Path");
     if (regPath && await isRegularFile(import_node_path2.default.join(regPath, profile.executable))) {
       return regPath;
@@ -3656,6 +3699,8 @@ function registerBethesdaLoadOrder(runtime, profile, modTypes, resolveGamePath) 
 // utils/engine-utils/dist/bethesda/requirements.js
 var import_node_path10 = __toESM(require("node:path"), 1);
 var BETHESDA_REQUIRED_MODS_CODE = "EXTENSION_REQUIRED_MODS_MISSING";
+var BETHESDA_PLATFORM_UNSUPPORTED_CODE = "EXTENSION_PLATFORM_UNSUPPORTED";
+var DEFAULT_UNSUPPORTED_SCRIPT_EXTENDER_STORES = ["epic", "xbox"];
 function escapeRegExp(text2) {
   return text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -3810,8 +3855,22 @@ function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePa
       ...groups.length > 0 ? { groups } : null
     };
   };
+  const unsupportedStores = profile.unsupportedScriptExtenderPlatforms ?? DEFAULT_UNSUPPORTED_SCRIPT_EXTENDER_STORES;
+  const isStoreUnsupported = (store) => Boolean(store && unsupportedStores.includes(store));
+  const formatStoreLabel = (store) => store === "epic" ? "Epic" : store === "xbox" ? "Xbox / Microsoft Store" : store.toUpperCase();
   const getStatus = async (gamePath) => {
     const resolvedGamePath = String(gamePath || await resolveGamePath() || "");
+    const store = await detectBethesdaStore(resolvedGamePath || void 0, profile.activeStoreOverride);
+    if (isStoreUnsupported(store)) {
+      return {
+        installed: false,
+        gamePath: resolvedGamePath,
+        loaderPath: "",
+        requirementConfigured: false,
+        requirements: [],
+        unsupportedPlatform: store
+      };
+    }
     const loaderPath = resolvedGamePath ? import_node_path10.default.join(resolvedGamePath, profile.scriptExtender.loaderExe) : "";
     const installed = Boolean(loaderPath) && await isRegularFile(loaderPath);
     const groups = installed ? [] : getRequirementGroups();
@@ -3826,7 +3885,7 @@ function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePa
   };
   const getRequiredMods = async (gamePath) => {
     const status = await getStatus(gamePath);
-    if (status.installed || !requirementConfigured)
+    if (status.unsupportedPlatform || status.installed || !requirementConfigured)
       return status;
     const payload = buildPayload(status.gamePath);
     return {
@@ -3837,10 +3896,16 @@ function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePa
     };
   };
   const assertInstalledForInstructions = async (instructions) => {
-    if (!requirementConfigured || !needsScriptExtender(instructions, profile))
+    if (!needsScriptExtender(instructions, profile))
       return;
     const status = await getStatus();
-    if (status.installed)
+    if (status.unsupportedPlatform) {
+      throw Object.assign(new Error(`\u5F53\u524D ${formatStoreLabel(status.unsupportedPlatform)} \u7248\u672C\u6682\u4E0D\u652F\u6301 ${profile.scriptExtender.name}\uFF08${profile.scriptExtender.shortName}\uFF09\u811A\u672C\u6269\u5C55\u63D2\u4EF6\uFF0C\u8BF7\u4EC5\u5B89\u88C5\u6750\u8D28\u3001\u6A21\u578B\u6216\u5E38\u89C4 ESP/ESL \u6A21\u7EC4\u3002`), {
+        code: BETHESDA_PLATFORM_UNSUPPORTED_CODE,
+        platform: status.unsupportedPlatform
+      });
+    }
+    if (!requirementConfigured || status.installed)
       return;
     throw Object.assign(new Error(`\u8BF7\u5148\u5B89\u88C5\u5E76\u542F\u7528 ${profile.scriptExtender.name}\uFF0C\u518D\u542F\u7528\u5305\u542B ${profile.scriptExtender.shortName} DLL \u63D2\u4EF6\u7684 Mod\u3002`), {
       code: BETHESDA_REQUIRED_MODS_CODE,
@@ -3848,6 +3913,8 @@ function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePa
     });
   };
   const getLocalModFeatures = () => {
+    if (isStoreUnsupported(profile.activeStoreOverride))
+      return [];
     const modIds = complex.configured ? complex.allModIds : validSimpleModId ? [Number(validSimpleModId)] : [];
     return modIds.map((modId) => ({
       modId,
@@ -4064,7 +4131,7 @@ function createBethesdaModTypeIds(steamAppId) {
 }
 
 // utils/engine-utils/dist/bethesda/index.js
-function buildBethesdaExternalRoots(profile) {
+function buildBethesdaExternalRoots(profile, activeStore) {
   const roots = [];
   const seen = /* @__PURE__ */ new Set();
   const add = (id, label, root, subPath) => {
@@ -4077,6 +4144,15 @@ function buildBethesdaExternalRoots(profile) {
     seen.add(key);
     roots.push({ id, label, root, subPath: clean });
   };
+  if (activeStore) {
+    const override = profile.storeFolderOverrides?.[activeStore];
+    const myGamesFolder = override?.myGamesFolder || profile.myGamesFolder;
+    const localAppDataFolder = override?.localAppDataFolder || profile.localAppDataFolder;
+    const suffix = activeStore === "steam" ? "" : `-${activeStore}`;
+    add(`my-games${suffix}`, `\u6587\u6863 (My Games/${myGamesFolder})`, "myGames", myGamesFolder);
+    add(`local-app-data${suffix}`, `\u914D\u7F6E\u76EE\u5F55 (LocalAppData/${localAppDataFolder})`, "localAppData", localAppDataFolder);
+    return roots;
+  }
   add("my-games", `\u6587\u6863 (My Games/${profile.myGamesFolder})`, "myGames", profile.myGamesFolder);
   add("local-app-data", `\u914D\u7F6E\u76EE\u5F55 (LocalAppData/${profile.localAppDataFolder})`, "localAppData", profile.localAppDataFolder);
   for (const [store, override] of Object.entries(profile.storeFolderOverrides || {})) {
@@ -4089,59 +4165,63 @@ function buildBethesdaExternalRoots(profile) {
 }
 function registerBethesdaGame(context, profile) {
   const runtime = context;
-  const modTypes = createBethesdaModTypeIds(profile.steamAppId);
-  let cachedGamePath;
+  const activeStore = normalizeBethesdaStore(runtime.platform?.platform);
+  const scopedProfile = activeStore ? { ...profile, activeStoreOverride: activeStore } : profile;
+  const modTypes = createBethesdaModTypeIds(scopedProfile.steamAppId);
+  let cachedGamePath = typeof runtime.platform?.gamePath === "string" && runtime.platform.gamePath.trim() ? runtime.platform.gamePath.trim() : void 0;
   const resolveGamePath = async () => {
     if (cachedGamePath)
       return cachedGamePath;
-    cachedGamePath = await discoverBethesdaGamePath(context, profile);
+    cachedGamePath = await discoverBethesdaGamePath(context, scopedProfile);
     return cachedGamePath;
   };
-  const scriptExtenderReq = createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePath);
+  const scriptExtenderReq = createScriptExtenderRequirementSupport(scopedProfile, modTypes, resolveGamePath);
   const localModFeatures = scriptExtenderReq.getLocalModFeatures();
   context.registerGame({
-    id: profile.steamAppId,
-    name: profile.name,
-    executable: () => profile.executable,
-    queryPath: async () => {
-      cachedGamePath = await discoverBethesdaGamePath(context, profile);
+    id: scopedProfile.steamAppId,
+    name: scopedProfile.name,
+    executable: () => scopedProfile.executable,
+    queryPath: async (queryCtx) => {
+      cachedGamePath = await discoverBethesdaGamePath(context, scopedProfile, queryCtx);
       return cachedGamePath;
     },
     setup: async (discovery) => {
       const gamePath = discovery?.path || discovery?.gamePath || await resolveGamePath();
       if (gamePath) {
         cachedGamePath = gamePath;
-        await ensureBethesdaArchiveInvalidation(profile, gamePath).catch(() => void 0);
-        await backdateVanillaArchives(profile, gamePath).catch(() => void 0);
+        await ensureBethesdaArchiveInvalidation(scopedProfile, gamePath).catch(() => void 0);
+        await backdateVanillaArchives(scopedProfile, gamePath).catch(() => void 0);
       }
     },
-    requiredFiles: [profile.executable],
-    externalRoots: buildBethesdaExternalRoots(profile),
+    requiredFiles: [scopedProfile.executable],
+    externalRoots: buildBethesdaExternalRoots(scopedProfile, activeStore),
     ...localModFeatures.length > 0 ? { localModFeatures } : null,
     environment: {
-      SteamAPPId: String(profile.steamAppId)
+      SteamAPPId: String(scopedProfile.steamAppId)
     },
     details: {
-      steamAppId: profile.steamAppId,
-      nexusGameDomainName: profile.nexusGameDomainName,
+      steamAppId: scopedProfile.steamAppId,
+      nexusGameDomainName: scopedProfile.nexusGameDomainName,
       customOpenModsPath: "Data"
     }
   });
   if (scriptExtenderReq.requirementConfigured) {
-    runtime.registerExtensionAction(profile.steamAppId, "getExtensionRequiredMods", () => scriptExtenderReq.getRequiredMods());
+    runtime.registerExtensionAction(scopedProfile.steamAppId, "getExtensionRequiredMods", () => scriptExtenderReq.getRequiredMods());
   }
-  registerBethesdaIniMergers(runtime, profile, resolveGamePath);
-  registerBethesdaInstallers(runtime, profile, modTypes, resolveGamePath, {
+  registerBethesdaIniMergers(runtime, scopedProfile, resolveGamePath);
+  registerBethesdaInstallers(runtime, scopedProfile, modTypes, resolveGamePath, {
     guardInstructions: scriptExtenderReq.assertInstalledForInstructions
   });
-  const loadOrderController = registerBethesdaLoadOrder(runtime, profile, modTypes, resolveGamePath);
-  registerBethesdaTools(runtime, profile, resolveGamePath, loadOrderController);
+  const loadOrderController = registerBethesdaLoadOrder(runtime, scopedProfile, modTypes, resolveGamePath);
+  registerBethesdaTools(runtime, scopedProfile, resolveGamePath, loadOrderController);
   return true;
 }
 
 // extensions/Fallout4/index.ts
 var FALLOUT4_PROFILE = {
   steamAppId: 377160,
+  epicCatalogNamespaces: ["9c1a74145a9145ec803d7452e80819a0"],
+  unsupportedScriptExtenderPlatforms: ["epic", "xbox"],
   name: "Fallout 4",
   shortName: "Fallout 4",
   nexusGameDomainName: "fallout4",

@@ -293,7 +293,36 @@ function registerType(context: IExtensionContext, id: string, typePriority: numb
   context.registerInstaller(id, installerPriority, test, install)
 }
 
-async function findGame(context: IExtensionContext): Promise<string | undefined> {
+const EPIC_CATALOG_NAMESPACES = ['14ee004dadc142faaaece5a6270fb628'] as const
+
+async function findGame(
+  context: IExtensionContext,
+  queryCtx?: { platform?: string; gamePath?: string },
+): Promise<string | undefined> {
+  const injectedQueryPath = typeof queryCtx?.gamePath === 'string' ? queryCtx.gamePath.trim() : ''
+  if (injectedQueryPath) return injectedQueryPath
+  const activeCtx = (context as { platform?: { platform?: string; gamePath?: string } }).platform
+  if (typeof activeCtx?.gamePath === 'string' && activeCtx.gamePath.trim()) {
+    return activeCtx.gamePath.trim()
+  }
+  const helper = context.api?.util?.GameStoreHelper as
+    | (IExtensionContext['api']['util']['GameStoreHelper'] & {
+        findByStore?: (queries: Array<Record<string, unknown>>) => Promise<{ gamePath?: string } | null | undefined>
+      })
+    | undefined
+  const preferredPlatform = String(queryCtx?.platform || activeCtx?.platform || '').trim().toLowerCase()
+  if (typeof helper?.findByStore === 'function') {
+    const steamQueries = [{ store: 'steam', appId: GAME_ID }]
+    const epicQueries = EPIC_CATALOG_NAMESPACES.map((catalogNamespace) => ({ store: 'epic', catalogNamespace }))
+    const ordered = preferredPlatform === 'epic' ? [...epicQueries, ...steamQueries] : [...steamQueries, ...epicQueries]
+    try {
+      const found = await helper.findByStore(ordered)
+      if (found?.gamePath) return found.gamePath
+    } catch {
+      // fall through to legacy lookup
+    }
+  }
+  if (preferredPlatform === 'epic') return undefined
   return (await context.api.util.GameStoreHelper.findByAppId(STORE_IDS))?.gamePath
 }
 
@@ -312,14 +341,23 @@ export default function main(context: IExtensionContext): boolean {
     id: GAME_ID,
     name: GAME_NAME,
     executable: (discoveredPath?: string) => determineExecutable(discoveredPath || selectedGamePath),
-    queryPath: async () => {
-      selectedGamePath = await findGame(context)
+    queryPath: async (queryCtx?: { platform?: string; gamePath?: string }) => {
+      selectedGamePath = await findGame(context, queryCtx)
       return selectedGamePath
     },
     setup: async (discovery: { path?: string; gamePath?: string }) => {
       selectedGamePath = discovery.path || discovery.gamePath || await resolveGamePath()
       return scriptMerger.getRequiredMods(selectedGamePath)
     },
+    externalRoots: [
+      {
+        id: 'documents-witcher3',
+        label: '文档 (The Witcher 3)',
+        root: 'documents',
+        subPath: 'The Witcher 3',
+        sharedAcrossPlatforms: true,
+      },
+    ],
     localModFeatures: scriptMerger.getLocalModFeatures(),
     requiredFiles: [],
     environment: { SteamAPPId: String(GAME_ID) },

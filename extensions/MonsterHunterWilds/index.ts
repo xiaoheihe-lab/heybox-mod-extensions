@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 import type { IExtensionContext } from 'heybox-mod-api'
 import {
   archiveBaseName,
@@ -52,9 +53,8 @@ function filterMonsterHunterArchiveFiles(files: string[]): string[] {
   })
 }
 
-async function findGame(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  return game?.gamePath
+async function findGame(context: IExtensionContext, queryCtx?: ExtensionQueryPathContext): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx)
 }
 
 async function fileExists(context: IExtensionContext, filePath: string): Promise<boolean> {
@@ -295,7 +295,7 @@ async function main(context: IExtensionContext): Promise<boolean> {
     name: GAME_NAME,
     shortName: 'MHWs',
     executable: EXECUTABLE,
-    queryPath: () => findGame(context),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => findGame(context, queryCtx),
     requiredFiles: [EXECUTABLE],
     setup: async (discovery: any) => getReframeworkStatus(context, String(discovery?.path || '')),
     environment: {

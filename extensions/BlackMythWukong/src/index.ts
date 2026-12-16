@@ -19,7 +19,7 @@ async function main(context: IExtensionContext): Promise<boolean> {
     name: GAME_NAME,
     shortName: GAME_SHORT_NAME,
     executable: EXECUTABLE,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx?: { platform?: string; gamePath?: string }) => findGamePath(context, queryCtx),
     requiredFiles: [EXECUTABLE, GAME_FOLDER],
     setup: async (discovery: any) => getExtensionRequiredMods(context, String(discovery?.path || '')),
     environment: {

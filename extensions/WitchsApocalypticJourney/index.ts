@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 // @ts-nocheck
 import type { IExtensionContext } from 'heybox-mod-api';
 import { formatJSONPlainText } from '@heybox-mod-extensions/shared-utils/json';
@@ -99,9 +100,8 @@ function getRelativeToModRoot(entry: FileEntry, rootSegments: string[]): string[
   return entry.segments.slice(rootSegments.length);
 }
 
-async function findGame(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID);
-  return game?.gamePath;
+async function findGame(context: IExtensionContext, queryCtx?: ExtensionQueryPathContext): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx)
 }
 
 function testMod(files: string[], gameId: number | string) {
@@ -141,7 +141,7 @@ async function main(context: IExtensionContext) {
     name: GAME_NAME,
     shortName: GAME_NAME,
     executable: () => EXECUTABLE,
-    queryPath: () => findGame(context),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => findGame(context, queryCtx),
     modPath: MOD_PATH,
     modPathIsRelative: true,
     requiredFiles: [],

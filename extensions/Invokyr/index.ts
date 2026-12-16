@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 import type { IExtensionContext } from 'heybox-mod-api'
 
 const GAME_ID = 3883570
@@ -204,19 +205,8 @@ async function isGameRoot(context: IExtensionContext, candidate: string): Promis
   return checks.every(Boolean)
 }
 
-async function findGamePath(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(STEAM_APP_ID)
-  const steamPath = game?.gamePath ?? ''
-  const candidates = [
-    steamPath,
-    steamPath ? context.api.util.path.join(steamPath, 'Invokyr') : '',
-    steamPath ? context.api.util.path.join(steamPath, 'Invokyr', 'Invokyr') : '',
-  ].filter(Boolean)
-
-  for (const candidate of [...new Set(candidates)]) {
-    if (await isGameRoot(context, candidate)) return candidate
-  }
-  return undefined
+async function findGamePath(context: IExtensionContext, queryCtx?: ExtensionQueryPathContext): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(context, { steamAppIds: [STEAM_APP_ID] }, queryCtx)
 }
 
 async function getBepInExStatus(context: IExtensionContext, gamePath?: string) {
@@ -290,7 +280,7 @@ async function main(context: IExtensionContext): Promise<boolean> {
     id: GAME_ID,
     name: GAME_NAME,
     executable: EXECUTABLE,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => findGamePath(context, queryCtx),
     requiredFiles: [EXECUTABLE],
     setup: async (discovery: any) => getExtensionRequiredMods(
       context,

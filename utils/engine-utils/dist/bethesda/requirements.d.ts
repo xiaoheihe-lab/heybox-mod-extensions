@@ -1,6 +1,7 @@
 import type { LocalModFeature } from 'heybox-mod-api';
-import type { BethesdaGameProfile, BethesdaModTypeIds, BethesdaRequirementMode, BethesdaRequirementSelectionMode } from './types.js';
+import type { BethesdaGameProfile, BethesdaModTypeIds, BethesdaRequirementMode, BethesdaRequirementSelectionMode, BethesdaStore } from './types.js';
 export declare const BETHESDA_REQUIRED_MODS_CODE = "EXTENSION_REQUIRED_MODS_MISSING";
+export declare const BETHESDA_PLATFORM_UNSUPPORTED_CODE = "EXTENSION_PLATFORM_UNSUPPORTED";
 type InstructionLike = {
     type?: string;
     destination?: string;
@@ -72,8 +73,12 @@ export declare function createScriptExtenderRequirementSupport(profile: Bethesda
     requirementConfigured: boolean;
     getRequirementItems: () => BethesdaScriptExtenderRequirementItem[];
     getRequirementGroups: () => BethesdaScriptExtenderRequirementGroup[];
-    getStatus: (gamePath?: string) => Promise<BethesdaScriptExtenderRequirementStatus>;
-    getRequiredMods: (gamePath?: string) => Promise<BethesdaScriptExtenderRequirementStatus | {
+    getStatus: (gamePath?: string) => Promise<BethesdaScriptExtenderRequirementStatus & {
+        unsupportedPlatform?: BethesdaStore;
+    }>;
+    getRequiredMods: (gamePath?: string) => Promise<(BethesdaScriptExtenderRequirementStatus & {
+        unsupportedPlatform?: BethesdaStore;
+    }) | {
         code: string;
         requirement: BethesdaScriptExtenderRequirementPayload;
         mode?: BethesdaRequirementMode | undefined;
@@ -83,6 +88,7 @@ export declare function createScriptExtenderRequirementSupport(profile: Bethesda
         requirementConfigured: boolean;
         requirements: BethesdaScriptExtenderRequirementItem[];
         groups?: BethesdaScriptExtenderRequirementGroup[];
+        unsupportedPlatform?: BethesdaStore;
     }>;
     assertInstalledForInstructions: (instructions: readonly InstructionLike[]) => Promise<void>;
     getLocalModFeatures: () => LocalModFeature[];

@@ -1,4 +1,13 @@
 {
   "appid": "392160",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "392160"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  },
   "api_version": "1.8.0"
 }

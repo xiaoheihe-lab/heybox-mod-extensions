@@ -1,4 +1,8 @@
 import type { IExtensionContext } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 import { installPakArchive, testPakArchive } from './pak-installer'
 import { hasRootLayout, installRoot, ROOT_MOD_TYPE, testRoot } from './root-installer'
 export { installRoot, testRoot } from './root-installer'
@@ -23,7 +27,11 @@ export default function main(context: IExtensionContext): boolean {
     id: GAME_ID,
     name: 'Stray',
     executable: 'Stray.exe',
-    queryPath: async () => (await context.api.util.GameStoreHelper.findByAppId(String(GAME_ID)))?.gamePath,
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => resolveMultiPlatformGamePath(
+      context,
+      { steamAppIds: [String(GAME_ID)], epicCatalogNamespaces: ['edc3097975be4060a03967828ba181cf'] },
+      queryCtx,
+    ),
     requiredFiles: ['Stray.exe'],
     environment: { SteamAPPId: String(GAME_ID) },
     details: { steamAppId: GAME_ID, nexusGameDomainName: 'stray', customOpenModsPath: MOD_PATH },

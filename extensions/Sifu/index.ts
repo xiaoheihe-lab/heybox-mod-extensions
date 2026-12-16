@@ -1,4 +1,8 @@
 import type { IExtensionContext } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 import { installPakArchive, testPakArchive } from './pak-installer'
 import { hasRootLayout, installRoot, ROOT_MOD_TYPE, testRoot } from './root-installer'
 export { installRoot, testRoot } from './root-installer'
@@ -18,7 +22,11 @@ export function installPak(files: string[]) { return installPakArchive(files, OP
 export default function main(context: IExtensionContext): boolean {
   context.registerGame({
     id: GAME_ID, name: 'Sifu', executable: 'Sifu.exe',
-    queryPath: async () => (await context.api.util.GameStoreHelper.findByAppId(String(GAME_ID)))?.gamePath,
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => resolveMultiPlatformGamePath(
+      context,
+      { steamAppIds: [String(GAME_ID)], epicCatalogNamespaces: ['b7b42e2078524ab386a8b2a9856ef557'] },
+      queryCtx,
+    ),
     requiredFiles: ['Sifu.exe'], environment: { SteamAPPId: String(GAME_ID) },
     details: { steamAppId: GAME_ID, nexusGameDomainName: 'sifu', customOpenModsPath: MOD_PATH },
   })

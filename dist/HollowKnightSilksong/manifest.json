@@ -1,4 +1,13 @@
 {
   "appid": "1030300",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "1030300"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  },
   "api_version": "1.17.0"
 }

@@ -1,4 +1,8 @@
 import type { IExtensionContext } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 import { installPakArchive, testPakArchive } from './pak-installer'
 import { hasRootLayout, installRoot, ROOT_MOD_TYPE, testRoot } from './root-installer'
 export { installRoot, testRoot } from './root-installer'
@@ -23,7 +27,11 @@ export default function main(context: IExtensionContext): boolean {
     id: GAME_ID,
     name: 'Lies of P',
     executable: 'LOP.exe',
-    queryPath: async () => (await context.api.util.GameStoreHelper.findByAppId(String(GAME_ID)))?.gamePath,
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => resolveMultiPlatformGamePath(
+      context,
+      { steamAppIds: [String(GAME_ID)], epicCatalogNamespaces: ['0a31bf21531b4a9e8a8f121503c42916'] },
+      queryCtx,
+    ),
     requiredFiles: ['LOP.exe'],
     environment: { SteamAPPId: String(GAME_ID) },
     details: { steamAppId: GAME_ID, nexusGameDomainName: 'liesofp', customOpenModsPath: MOD_PATH },

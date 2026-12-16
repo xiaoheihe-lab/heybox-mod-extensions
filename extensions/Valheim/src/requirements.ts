@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 import type { IExtensionContext } from 'heybox-mod-api'
 import { BEPINEX_MOD_ID, GAME_ID, PAYLOAD_FILES, typeId } from './constants'
 

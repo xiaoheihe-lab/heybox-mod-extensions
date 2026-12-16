@@ -17,14 +17,14 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// index.ts
+// extensions/BlackMythWukong/index.ts
 var index_exports = {};
 __export(index_exports, {
   default: () => src_default
 });
 module.exports = __toCommonJS(index_exports);
 
-// src/constants.ts
+// extensions/BlackMythWukong/src/constants.ts
 var GAME_ID = 2358720;
 var GAME_NAME = "Black Myth: Wukong";
 var GAME_SHORT_NAME = "Black Myth Wukong";
@@ -70,7 +70,7 @@ var PAK_LOAD_ORDER_PROVIDER_ID = "black-myth-wukong-pak";
 var PAK_EXTENSION = ".pak";
 var PAK_ATTRIBUTE = "blackMythWukongPakFiles";
 
-// src/utils/archivePaths.ts
+// extensions/BlackMythWukong/src/utils/archivePaths.ts
 function normalizeArchivePath(filePath) {
   return String(filePath || "").replace(/\\/g, "/").replace(/\/{2,}/g, "/").replace(/^\/+/, "");
 }
@@ -126,7 +126,7 @@ function normalizeDeploymentPath(value) {
   return normalizeArchivePath(String(value ?? "")).replace(/^\.\//, "").toLowerCase();
 }
 
-// src/loadOrder/deployer.ts
+// extensions/BlackMythWukong/src/loadOrder/deployer.ts
 var PREFIX_CAPACITY = 26 * 26 * 26;
 function makeLoadOrderPrefix(index) {
   if (!Number.isInteger(index) || index < 0 || index >= PREFIX_CAPACITY) {
@@ -189,7 +189,7 @@ async function serializePakLoadOrder(context, entries, _loadOrderContext) {
   }
 }
 
-// src/loadOrder/provider.ts
+// extensions/BlackMythWukong/src/loadOrder/provider.ts
 function modDisplayName(mod) {
   const metaInfo = mod.metaInfo || {};
   const name = String(metaInfo.customFileName || metaInfo.logicalFileName || metaInfo.name || metaInfo.title || mod.modKey);
@@ -221,7 +221,7 @@ function deserializePakLoadOrder(context) {
   });
 }
 
-// src/loadOrder/index.ts
+// extensions/BlackMythWukong/src/loadOrder/index.ts
 function registerPakLoadOrder(context) {
   context.registerLoadOrder({
     id: PAK_LOAD_ORDER_PROVIDER_ID,
@@ -239,7 +239,7 @@ function registerPakLoadOrder(context) {
   context.registerExtensionAction(GAME_ID, "deployPakLoadOrder", () => context.api.loadOrder.deploy(PAK_LOAD_ORDER_PROVIDER_ID));
 }
 
-// ../../utils/fomod-utils/dist/security/paths.js
+// utils/fomod-utils/dist/security/paths.js
 var DRIVE_OR_UNC = /^(?:[a-z]:|\\\\|\/\/)/i;
 function normalizeArchivePath2(input, allowEmpty = false) {
   const raw = String(input ?? "").replace(/\\/g, "/").trim();
@@ -286,20 +286,47 @@ function findFomodRoot(files) {
   };
 }
 
-// ../../utils/fomod-utils/dist/security/xml.js
+// utils/fomod-utils/dist/security/xml.js
 var MAX_XML_BYTES = 2 * 1024 * 1024;
 var MAX_OPTIONS = 2e3;
+function decodeXmlContent(raw) {
+  if (typeof raw === "string")
+    return raw.replace(/^\uFEFF/, "");
+  const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+  if (buf.length >= 2) {
+    if (buf[0] === 255 && buf[1] === 254) {
+      return buf.subarray(2).toString("utf16le").replace(/^\uFEFF/, "");
+    }
+    if (buf[0] === 254 && buf[1] === 255) {
+      const swapped = Buffer.allocUnsafe(buf.length - 2);
+      for (let i = 2; i + 1 < buf.length; i += 2) {
+        swapped[i - 2] = buf[i + 1];
+        swapped[i - 1] = buf[i];
+      }
+      return swapped.toString("utf16le").replace(/^\uFEFF/, "");
+    }
+  }
+  if (buf.length >= 3 && buf[0] === 239 && buf[1] === 187 && buf[2] === 191) {
+    return buf.subarray(3).toString("utf8");
+  }
+  if (buf.length >= 4 && buf[0] === 60 && buf[1] === 0 && buf[3] === 0) {
+    return buf.toString("utf16le").replace(/^\uFEFF/, "");
+  }
+  return buf.toString("utf8").replace(/^\uFEFF/, "");
+}
 function assertSafeXml(xml) {
   if (Buffer.byteLength(xml, "utf8") > MAX_XML_BYTES)
     throw new Error("FOMOD ModuleConfig.xml exceeds 2 MiB");
   if (/<!DOCTYPE|<!ENTITY/i.test(xml))
     throw new Error("FOMOD DTD and ENTITY declarations are not supported");
 }
-function assertSupportedXmlFeatures(xml) {
+function assertSupportedXmlFeatures(xml, options = {}) {
   const unsupported = [
-    [/<\s*gameDependency\b/i, "gameDependency"],
-    [/<\s*fommDependency\b/i, "fommDependency"],
-    [/<\s*fileDependency\b[^>]*\bstate\s*=\s*["']Inactive["']/i, "fileDependency Inactive state"],
+    ...!options.allowExtendedDependencies ? [
+      [/<\s*gameDependency\b/i, "gameDependency"],
+      [/<\s*fommDependency\b/i, "fommDependency"],
+      [/<\s*fileDependency\b[^>]*\bstate\s*=\s*["']Inactive["']/i, "fileDependency Inactive state"]
+    ] : [],
     [/<\s*enableplugin\b/i, "enableplugin"],
     [/<\s*enableallplugins\b/i, "enableallplugins"],
     [/<\s*iniedit\b/i, "iniedit"],
@@ -313,7 +340,7 @@ function assertSupportedXmlFeatures(xml) {
   throw error;
 }
 
-// ../../utils/fomod-utils/dist/parser/xml-helpers.js
+// utils/fomod-utils/dist/parser/xml-helpers.js
 function list(value) {
   if (value === void 0 || value === null)
     return [];
@@ -334,7 +361,7 @@ function boolAttr(node, name) {
   return attr(node, name, "false").toLowerCase() === "true";
 }
 
-// ../../utils/fomod-utils/dist/parser/module-config.js
+// utils/fomod-utils/dist/parser/module-config.js
 var OPTION_TYPES = /* @__PURE__ */ new Set(["Required", "Recommended", "Optional", "NotUsable", "CouldBeUsable"]);
 var GROUP_TYPES = /* @__PURE__ */ new Set(["SelectAny", "SelectAll", "SelectExactlyOne", "SelectAtMostOne", "SelectAtLeastOne"]);
 var fileOrder = 0;
@@ -348,7 +375,7 @@ function ordered(items, order) {
   const direction = order === "Ascending" ? 1 : -1;
   return [...items].sort((a, b) => direction * a.name.localeCompare(b.name, void 0, { sensitivity: "base" }));
 }
-function parseDependency(node) {
+function parseDependency(node, allowExtendedDependencies) {
   if (!node)
     return { kind: "all", children: [] };
   const children = [];
@@ -363,13 +390,27 @@ function parseDependency(node) {
     children.push({ kind: "flag", flag: attr(item, "flag"), value: attr(item, "value") });
   }
   for (const item of list(node.gameDependency)) {
-    children.push({ kind: "unsupported", feature: `gameDependency ${attr(item, "version")}` });
+    const version = attr(item, "version");
+    children.push(allowExtendedDependencies ? { kind: "gameVersion", version } : { kind: "unsupported", feature: `gameDependency ${version}` });
   }
   for (const item of list(node.fommDependency)) {
-    children.push({ kind: "unsupported", feature: `fommDependency ${attr(item, "version")}` });
+    const version = attr(item, "version");
+    children.push(allowExtendedDependencies ? { kind: "fommVersion", version } : { kind: "unsupported", feature: `fommDependency ${version}` });
+  }
+  for (const [tag, extender] of [
+    ["foseDependency", "fose"],
+    ["f4seDependency", "f4se"],
+    ["skseDependency", "skse"]
+  ]) {
+    for (const item of list(node[tag])) {
+      const version = attr(item, "version");
+      if (allowExtendedDependencies) {
+        children.push({ kind: "extenderVersion", extender, version });
+      }
+    }
   }
   for (const item of list(node.dependencies))
-    children.push(parseDependency(item));
+    children.push(parseDependency(item, allowExtendedDependencies));
   return { kind: attr(node, "operator", "And") === "Or" ? "any" : "all", children };
 }
 function parseFiles(node) {
@@ -378,7 +419,7 @@ function parseFiles(node) {
     for (const item of list(node?.[kind])) {
       output.push({
         kind,
-        source: normalizeArchivePath2(attr(item, "source")),
+        source: normalizeArchivePath2(attr(item, "source"), kind === "folder"),
         destination: normalizeArchivePath2(attr(item, "destination"), true),
         priority: Number(attr(item, "priority", "0")) || 0,
         alwaysInstall: boolAttr(item, "alwaysInstall"),
@@ -393,7 +434,7 @@ function optionType(value, fallback = "Optional") {
   const type = String(value || fallback);
   return OPTION_TYPES.has(type) ? type : fallback;
 }
-function parseTypeDescriptor(node) {
+function parseTypeDescriptor(node, allowExtendedDependencies) {
   const direct = first(node?.type);
   if (direct)
     return { defaultType: optionType(attr(direct, "name")), patterns: [] };
@@ -401,7 +442,7 @@ function parseTypeDescriptor(node) {
   if (!dependencyType)
     return { defaultType: "Optional", patterns: [] };
   const patterns = list(first(dependencyType.patterns)?.pattern).map((pattern) => ({
-    dependency: parseDependency(first(pattern.dependencies)),
+    dependency: parseDependency(first(pattern.dependencies), allowExtendedDependencies),
     type: optionType(attr(first(pattern.type), "name"))
   }));
   return {
@@ -409,7 +450,7 @@ function parseTypeDescriptor(node) {
     patterns
   };
 }
-function parseOption(node, stepIndex, groupIndex, optionIndex) {
+function parseOption(node, stepIndex, groupIndex, optionIndex, allowExtendedDependencies) {
   const flags = {};
   for (const flag of list(first(node.conditionFlags)?.flag))
     flags[attr(flag, "name")] = text(flag);
@@ -420,12 +461,12 @@ function parseOption(node, stepIndex, groupIndex, optionIndex) {
     image: attr(first(node.image), "path") || void 0,
     files: parseFiles(first(node.files)),
     flags,
-    type: parseTypeDescriptor(first(node.typeDescriptor))
+    type: parseTypeDescriptor(first(node.typeDescriptor), allowExtendedDependencies)
   };
 }
-function parseGroup(node, stepIndex, groupIndex) {
+function parseGroup(node, stepIndex, groupIndex, allowExtendedDependencies) {
   const rawType = attr(node, "type", "SelectAny");
-  const options = list(first(node.plugins)?.plugin).map((plugin, optionIndex) => parseOption(plugin, stepIndex, groupIndex, optionIndex));
+  const options = list(first(node.plugins)?.plugin).map((plugin, optionIndex) => parseOption(plugin, stepIndex, groupIndex, optionIndex, allowExtendedDependencies));
   return {
     id: `s${stepIndex}:g${groupIndex}`,
     name: attr(node, "name", `Group ${groupIndex + 1}`),
@@ -433,13 +474,13 @@ function parseGroup(node, stepIndex, groupIndex) {
     options: ordered(options, parseOrder(attr(first(node.plugins), "order")))
   };
 }
-function parseStep(node, stepIndex) {
+function parseStep(node, stepIndex, allowExtendedDependencies) {
   const groupsRoot = first(node.optionalFileGroups);
-  const groups = list(groupsRoot?.group).map((group, groupIndex) => parseGroup(group, stepIndex, groupIndex));
+  const groups = list(groupsRoot?.group).map((group, groupIndex) => parseGroup(group, stepIndex, groupIndex, allowExtendedDependencies));
   return {
     id: `s${stepIndex}`,
     name: attr(node, "name", `Step ${stepIndex + 1}`),
-    visible: first(node.visible) ? parseDependency(first(node.visible)) : void 0,
+    visible: first(node.visible) ? parseDependency(first(node.visible), allowExtendedDependencies) : void 0,
     groups: ordered(groups, parseOrder(attr(groupsRoot, "order")))
   };
 }
@@ -451,24 +492,25 @@ function collectDependencyPaths(dependency, output) {
   for (const child of dependency.children || [])
     collectDependencyPaths(child, output);
 }
-function parseModuleConfig(parsed) {
+function parseModuleConfig(parsed, options = {}) {
   fileOrder = 0;
+  const allowExtendedDependencies = options.allowExtendedDependencies === true;
   const config = first(parsed.config);
   if (!config)
     throw new Error("FOMOD ModuleConfig.xml does not contain a config root");
   const stepsRoot = first(config.installSteps);
-  const steps = list(stepsRoot?.installStep).map((step, index) => parseStep(step, index));
+  const steps = list(stepsRoot?.installStep).map((step, index) => parseStep(step, index, allowExtendedDependencies));
   const optionCount = steps.reduce((sum, step) => sum + step.groups.reduce((n, group) => n + group.options.length, 0), 0);
   if (optionCount > MAX_OPTIONS)
     throw new Error(`FOMOD contains too many options: ${optionCount}`);
   const conditionalFiles = list(first(config.conditionalFileInstalls)?.patterns?.[0]?.pattern).map((pattern) => ({
-    dependency: parseDependency(first(pattern.dependencies)),
+    dependency: parseDependency(first(pattern.dependencies), allowExtendedDependencies),
     files: parseFiles(first(pattern.files))
   }));
   const model = {
     moduleName: text(first(config.moduleName), "FOMOD Installer"),
     moduleImage: attr(first(config.moduleImage), "path") || void 0,
-    moduleDependencies: first(config.moduleDependencies) ? parseDependency(first(config.moduleDependencies)) : void 0,
+    moduleDependencies: first(config.moduleDependencies) ? parseDependency(first(config.moduleDependencies), allowExtendedDependencies) : void 0,
     requiredFiles: parseFiles(first(config.requiredInstallFiles)),
     steps: ordered(steps, parseOrder(attr(stepsRoot, "order"))),
     conditionalFiles,
@@ -491,7 +533,7 @@ function parseModuleConfig(parsed) {
   return model;
 }
 
-// ../../utils/fomod-utils/dist/parser/info.js
+// utils/fomod-utils/dist/parser/info.js
 function parseInfoXml(parsed) {
   const root = first(parsed.fomod || parsed.Fomod || parsed.fomodInfo || Object.values(parsed)[0]);
   if (!root || typeof root !== "object")
@@ -504,7 +546,7 @@ function parseInfoXml(parsed) {
   };
 }
 
-// ../../utils/fomod-utils/dist/installer/errors.js
+// utils/fomod-utils/dist/installer/errors.js
 var FomodError = class extends Error {
   code;
   details;
@@ -522,7 +564,40 @@ function asFomodError(error, fallbackCode = "FOMOD_INVALID_CONFIG") {
   return new FomodError(String(value?.code || fallbackCode), String(value?.message || value || "FOMOD installation failed"), value?.details);
 }
 
-// ../../utils/fomod-utils/dist/evaluator/dependencies.js
+// utils/fomod-utils/dist/evaluator/dependencies.js
+function compareVersionAtLeast(actual, required) {
+  const req = String(required || "").trim();
+  if (!req)
+    return true;
+  const cur = String(actual || "").trim();
+  if (!cur)
+    return true;
+  const parse = (value) => value.split(/[^0-9]+/).filter(Boolean).map(Number);
+  const left = parse(cur);
+  const right = parse(req);
+  if (right.length === 0)
+    return true;
+  if (left.length === 0)
+    return true;
+  const len = Math.max(left.length, right.length);
+  for (let i = 0; i < len; i += 1) {
+    const a = left[i] ?? 0;
+    const b = right[i] ?? 0;
+    if (a !== b)
+      return a > b;
+  }
+  return true;
+}
+function lookupFileState(files, targetPath) {
+  if (Object.prototype.hasOwnProperty.call(files, targetPath))
+    return files[targetPath];
+  const lowered = targetPath.toLowerCase();
+  for (const [key, value] of Object.entries(files)) {
+    if (key.toLowerCase() === lowered)
+      return value;
+  }
+  return "Missing";
+}
 function evaluateDependency(dependency, state) {
   if (!dependency)
     return true;
@@ -535,12 +610,25 @@ function evaluateDependency(dependency, state) {
       return state.flags[dependency.flag || ""] === String(dependency.value ?? "");
     case "file": {
       const expected = dependency.state || "Active";
-      if (expected === "Inactive") {
+      if (expected === "Inactive" && !state.allowInactiveFileState) {
         const error = new Error("Unsupported FOMOD feature: fileDependency Inactive state");
         error.code = "FOMOD_UNSUPPORTED_FEATURE";
         throw error;
       }
-      return (state.files[dependency.path || ""] || "Missing") === expected;
+      return lookupFileState(state.files, dependency.path || "") === expected;
+    }
+    case "gameVersion":
+      return compareVersionAtLeast(state.gameVersion, dependency.version);
+    case "fommVersion":
+      return compareVersionAtLeast(state.fommVersion, dependency.version);
+    case "extenderVersion": {
+      if (state.extenderVersions === void 0)
+        return true;
+      const kind = String(dependency.extender || "").toLowerCase();
+      const actual = state.extenderVersions[kind];
+      if (!actual)
+        return false;
+      return compareVersionAtLeast(actual, dependency.version);
     }
     case "unsupported": {
       const error = new Error(`Unsupported FOMOD feature: ${dependency.feature || "unknown dependency"}`);
@@ -557,14 +645,14 @@ function resolveOptionType(descriptor, state) {
   return descriptor.defaultType;
 }
 
-// ../../utils/fomod-utils/dist/evaluator/selection.js
+// utils/fomod-utils/dist/evaluator/selection.js
 function defaultSelections(group, optionTypes2) {
   const usable = group.options.filter((option) => optionTypes2[option.id] !== "NotUsable");
   const required = usable.filter((option) => optionTypes2[option.id] === "Required").map((option) => option.id);
   if (group.type === "SelectAll")
     return usable.map((option) => option.id);
   if (group.type === "SelectExactlyOne") {
-    const preferred = usable.find((option) => optionTypes2[option.id] === "Recommended") || usable[0];
+    const preferred = usable.find((option) => optionTypes2[option.id] === "Required") || usable.find((option) => optionTypes2[option.id] === "Recommended") || usable[0];
     return preferred ? [preferred.id] : [];
   }
   return [.../* @__PURE__ */ new Set([...required, ...usable.filter((option) => optionTypes2[option.id] === "Recommended").map((option) => option.id)])];
@@ -592,7 +680,7 @@ function validateStepSelections(step, selectedIds, optionTypes2) {
   return result;
 }
 
-// ../../utils/fomod-utils/dist/installer/files.js
+// utils/fomod-utils/dist/installer/files.js
 function expandFileItems(items, archiveFiles, packageRoot) {
   const byLower = new Map(archiveFiles.map((source) => [source.replace(/\\/g, "/").toLowerCase(), source]));
   const mappings = [];
@@ -606,11 +694,22 @@ function expandFileItems(items, archiveFiles, packageRoot) {
       mappings.push({ source: actual, destination: normalizeArchivePath2(destination), priority: item.priority, order: item.order });
       continue;
     }
-    const prefix = `${sourceBase.toLowerCase().replace(/\/$/, "")}/`;
-    const folderFiles = archiveFiles.filter((source) => source.replace(/\\/g, "/").toLowerCase().startsWith(prefix));
+    const prefix = sourceBase ? `${sourceBase.toLowerCase().replace(/\/$/, "")}/` : "";
+    const folderFiles = archiveFiles.filter((source) => {
+      const normalized = source.replace(/\\/g, "/");
+      if (normalized.endsWith("/"))
+        return false;
+      const lower = normalized.toLowerCase();
+      if (!prefix) {
+        return lower !== "fomod" && !lower.startsWith("fomod/");
+      }
+      return lower.startsWith(prefix);
+    });
     for (const actual of folderFiles) {
       const normalizedActual = actual.replace(/\\/g, "/");
-      const suffix = normalizedActual.slice(sourceBase.length).replace(/^\//, "");
+      const suffix = prefix ? normalizedActual.slice(sourceBase.length).replace(/^\//, "") : normalizedActual;
+      if (!suffix)
+        continue;
       mappings.push({
         source: actual,
         destination: joinArchivePath(item.destination, suffix),
@@ -632,7 +731,7 @@ function expandFileItems(items, archiveFiles, packageRoot) {
   }));
 }
 
-// ../../utils/fomod-utils/dist/installer/images.js
+// utils/fomod-utils/dist/installer/images.js
 var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 var MIME_BY_EXT = {
   png: "image/png",
@@ -660,12 +759,12 @@ async function loadImageDataUrl(imagePath, packageRoot, stagingPath, pathApi, fs
   }
 }
 
-// ../../utils/fomod-utils/dist/installer/run.js
+// utils/fomod-utils/dist/installer/run.js
 function flattenSelections(selections) {
   return new Set(Object.values(selections).flat());
 }
-function replayState(model, selections, files, throughStepIndex = model.steps.length - 1) {
-  const state = { flags: {}, files };
+function replayState(model, selections, depContext, throughStepIndex = model.steps.length - 1) {
+  const state = { flags: {}, ...depContext };
   const selected = flattenSelections(selections);
   for (const step of model.steps.slice(0, throughStepIndex + 1)) {
     for (const group of step.groups) {
@@ -680,9 +779,9 @@ function replayState(model, selections, files, throughStepIndex = model.steps.le
 function optionTypes(step, state) {
   return Object.fromEntries(step.groups.flatMap((group) => group.options.map((option) => [option.id, resolveOptionType(option.type, state)])));
 }
-function isStoredSelectionValid(model, stored, files) {
+function isStoredSelectionValid(model, stored, depContext) {
   try {
-    const state = { flags: {}, files };
+    const state = { flags: {}, ...depContext };
     if (!evaluateDependency(model.moduleDependencies, state))
       return false;
     for (const step of model.steps) {
@@ -709,20 +808,24 @@ function isStoredSelectionValid(model, stored, files) {
   }
 }
 async function buildUiGroups(step, selectedIds, types, options) {
-  return Promise.all(step.groups.map(async (group) => ({
-    id: group.id,
-    name: group.name,
-    type: group.type,
-    options: await Promise.all(group.options.map(async (option) => ({
-      id: option.id,
-      name: option.name,
-      description: option.description,
-      imageDataUrl: await loadImageDataUrl(option.image, options.packageRoot, options.stagingPath, options.pathApi, options.fsApi),
-      type: types[option.id],
-      selected: selectedIds.has(option.id),
-      disabled: types[option.id] === "Required" || types[option.id] === "NotUsable" || group.type === "SelectAll"
-    })))
-  })));
+  return Promise.all(step.groups.map(async (group) => {
+    const isSingleSelect = group.type === "SelectExactlyOne" || group.type === "SelectAtMostOne";
+    const hasRequiredOption = group.options.some((option) => types[option.id] === "Required");
+    return {
+      id: group.id,
+      name: group.name,
+      type: group.type,
+      options: await Promise.all(group.options.map(async (option) => ({
+        id: option.id,
+        name: option.name,
+        description: option.description,
+        imageDataUrl: await loadImageDataUrl(option.image, options.packageRoot, options.stagingPath, options.pathApi, options.fsApi),
+        type: types[option.id],
+        selected: selectedIds.has(option.id),
+        disabled: types[option.id] === "Required" || types[option.id] === "NotUsable" || group.type === "SelectAll" || isSingleSelect && hasRequiredOption
+      })))
+    };
+  }));
 }
 function selectedOptions(model, selections) {
   const selected = flattenSelections(selections);
@@ -750,12 +853,27 @@ function collectInstallFiles(model, selections, state) {
   return output;
 }
 async function runFomod(options) {
-  const dependencyResult = await options.api.resolveFileDependencies(options.model.allFileDependencyPaths);
-  const files = dependencyResult?.states || {};
+  let depContext;
+  if (typeof options.resolveDependencies === "function") {
+    const resolved = await options.resolveDependencies(options.model.allFileDependencyPaths);
+    depContext = {
+      files: resolved?.files || {},
+      allowInactiveFileState: options.allowInactiveFileState,
+      gameVersion: resolved?.gameVersion,
+      fommVersion: resolved?.fommVersion,
+      extenderVersions: resolved?.extenderVersions
+    };
+  } else {
+    const dependencyResult = await options.api.resolveFileDependencies(options.model.allFileDependencyPaths);
+    depContext = {
+      files: dependencyResult?.states || {},
+      allowInactiveFileState: options.allowInactiveFileState
+    };
+  }
   let selections = {};
   const stored = options.storedState;
   const hasMatchingStoredState = stored?.schemaVersion === 1 && stored.protocolVersion === "1.0" && stored.configHash === options.configHash;
-  const canReuse = Boolean(hasMatchingStoredState && (options.reuseOnly || isStoredSelectionValid(options.model, stored, files)));
+  const canReuse = Boolean(hasMatchingStoredState && (options.reuseOnly || isStoredSelectionValid(options.model, stored, depContext)));
   if (options.reuseOnly && !canReuse) {
     throw new FomodError("FOMOD_INVALID_CONFIG", "A compatible saved FOMOD selection is required for silent reuse");
   }
@@ -768,7 +886,7 @@ async function runFomod(options) {
     let cursor = 0;
     try {
       while (cursor < options.model.steps.length) {
-        const state2 = replayState(options.model, selections, files, cursor - 1);
+        const state2 = replayState(options.model, selections, depContext, cursor - 1);
         if (!evaluateDependency(options.model.moduleDependencies, state2))
           throw new FomodError("FOMOD_INVALID_CONFIG", "FOMOD module dependencies are not satisfied");
         const step = options.model.steps[cursor];
@@ -780,7 +898,7 @@ async function runFomod(options) {
         const types = optionTypes(step, state2);
         const existing = selections[step.id] || step.groups.flatMap((group) => defaultSelections(group, types));
         const projectedSelections = { ...selections, [step.id]: existing };
-        const projectedState = replayState(options.model, projectedSelections, files, cursor);
+        const projectedState = replayState(options.model, projectedSelections, depContext, cursor);
         const response = await options.api.requestStep({
           sessionId,
           moduleName: options.model.moduleName === "FOMOD Installer" && options.info?.name ? options.info.name : options.model.moduleName,
@@ -792,7 +910,7 @@ async function runFomod(options) {
           stepName: step.name,
           stepIndex: cursor,
           totalSteps: options.model.steps.length,
-          canGoBack: options.model.steps.slice(0, cursor).some((candidate, index) => evaluateDependency(candidate.visible, replayState(options.model, selections, files, index - 1))),
+          canGoBack: options.model.steps.slice(0, cursor).some((candidate, index) => evaluateDependency(candidate.visible, replayState(options.model, selections, depContext, index - 1))),
           isLastStep: options.model.steps.slice(cursor + 1).every((candidate) => !evaluateDependency(candidate.visible, projectedState)),
           groups: await buildUiGroups(step, new Set(existing), types, options)
         });
@@ -803,7 +921,7 @@ async function runFomod(options) {
           let previous = cursor - 1;
           while (previous > 0) {
             const candidate = options.model.steps[previous];
-            const candidateState = replayState(options.model, selections, files, previous - 1);
+            const candidateState = replayState(options.model, selections, depContext, previous - 1);
             if (evaluateDependency(candidate.visible, candidateState))
               break;
             delete selections[candidate.id];
@@ -823,7 +941,7 @@ async function runFomod(options) {
       throw error;
     }
   }
-  const finalState = replayState(options.model, selections, files);
+  const finalState = replayState(options.model, selections, depContext);
   for (const option of selectedOptions(options.model, selections))
     Object.assign(finalState.flags, option.flags);
   const selected = flattenSelections(selections);
@@ -847,7 +965,7 @@ async function runFomod(options) {
   return { instructions, state };
 }
 
-// ../../utils/fomod-utils/dist/installer/register.js
+// utils/fomod-utils/dist/installer/register.js
 async function sha256(value) {
   const bytes = new TextEncoder().encode(value);
   const cryptoApi = globalThis.crypto?.subtle;
@@ -863,7 +981,9 @@ function isFomodPackage(files) {
 function registerFomodInstaller(contextValue, options) {
   const context = contextValue;
   const isTargetGame2 = (gameId) => String(gameId) === String(options.gameId);
-  context.registerModType(options.typeId, 1e3, isTargetGame2, () => "{gamePath}", () => false, {
+  const targetPathOption = options.targetPath;
+  const getTargetPath = typeof targetPathOption === "function" ? targetPathOption : () => targetPathOption || "{gamePath}";
+  context.registerModType(options.typeId, options.modTypePriority ?? 1e3, isTargetGame2, getTargetPath, () => false, {
     name: options.name || "FOMOD Installer"
   });
   context.registerInstaller(options.typeId, options.priority ?? 100, (files, gameId) => ({
@@ -877,18 +997,19 @@ function registerFomodInstaller(contextValue, options) {
     }
     try {
       const configPhysicalPath = context.api.util.path.join(stagingPath, located.configPath);
-      const raw = await context.api.util.fs.readFileAsync(configPhysicalPath, "utf8");
-      const xml = String(raw);
+      const raw = await context.api.util.fs.readFileAsync(configPhysicalPath);
+      const xml = decodeXmlContent(raw);
       assertSafeXml(xml);
-      assertSupportedXmlFeatures(xml);
+      assertSupportedXmlFeatures(xml, { allowExtendedDependencies: options.allowExtendedDependencies });
       const parsed = await context.api.util.fileParseApi.parseXmlToObject(xml);
-      const model = parseModuleConfig(parsed);
+      const model = parseModuleConfig(parsed, { allowExtendedDependencies: options.allowExtendedDependencies });
       let info;
       const expectedInfoPath = `${located.root ? `${located.root}/` : ""}fomod/info.xml`.toLowerCase();
       const infoPath = files.find((file) => file.replace(/\\/g, "/").toLowerCase() === expectedInfoPath);
       if (infoPath) {
         try {
-          const infoXml = String(await context.api.util.fs.readFileAsync(context.api.util.path.join(stagingPath, infoPath), "utf8"));
+          const infoRaw = await context.api.util.fs.readFileAsync(context.api.util.path.join(stagingPath, infoPath));
+          const infoXml = decodeXmlContent(infoRaw);
           assertSafeXml(infoXml);
           info = parseInfoXml(await context.api.util.fileParseApi.parseXmlToObject(infoXml));
         } catch (error) {
@@ -906,18 +1027,24 @@ function registerFomodInstaller(contextValue, options) {
         forceInteractive: fomodOptions.mode === "reconfigure",
         reuseOnly: fomodOptions.mode === "reuse",
         info,
+        allowInactiveFileState: options.allowExtendedDependencies === true,
+        ...options.resolveDependencies ? { resolveDependencies: (filePaths) => options.resolveDependencies({ filePaths, stagingPath }) } : null,
         api: context.api.util.fomod,
         pathApi: context.api.util.path,
         fsApi: context.api.util.fs
       });
-      return { instructions: result.instructions, modTypeId: options.typeId };
+      const instructions = options.transformInstructions ? await options.transformInstructions(result.instructions, { archiveFiles: files, stagingPath, packageRoot: located.root }) : result.instructions;
+      return { instructions, modTypeId: options.typeId };
     } catch (error) {
+      if (error?.code === "EXTENSION_REQUIRED_MODS_MISSING" || error?.result?.code === "EXTENSION_REQUIRED_MODS_MISSING") {
+        throw error;
+      }
       throw asFomodError(error);
     }
   });
 }
 
-// src/installers/common.ts
+// extensions/BlackMythWukong/src/installers/common.ts
 function isTargetGame(gameId) {
   return Number(gameId) === GAME_ID;
 }
@@ -931,7 +1058,7 @@ function testResult(supported) {
   return { supported, requiredFiles: [] };
 }
 
-// src/installers/csharp.ts
+// extensions/BlackMythWukong/src/installers/csharp.ts
 function findCSharpModsAnchor(files) {
   for (const file of files) {
     const parts = splitArchivePath(file);
@@ -957,7 +1084,7 @@ function installCSharpMod(files) {
   return { instructions, modType: MOD_TYPE_CSHARP };
 }
 
-// src/installers/prerequisites.ts
+// extensions/BlackMythWukong/src/installers/prerequisites.ts
 function findArchiveFile(files, name) {
   const lower = name.toLowerCase();
   return files.find((file) => archiveBaseName(file).toLowerCase() === lower && isArchiveFile(file, files));
@@ -1001,7 +1128,7 @@ function installSignatureBypass(files) {
   return installAnchoredPackage(files, findSignatureBypassAnchor(files), MOD_TYPE_SIGNATURE_BYPASS);
 }
 
-// src/installers/root.ts
+// extensions/BlackMythWukong/src/installers/root.ts
 function findGameRootAnchor(files) {
   for (const file of files) {
     const parts = splitArchivePath(file);
@@ -1026,7 +1153,7 @@ function installRoot(files) {
   return { instructions, modType: MOD_TYPE_ROOT };
 }
 
-// src/installers/ue4ssMods.ts
+// extensions/BlackMythWukong/src/installers/ue4ssMods.ts
 function findUe4ssModAnchor(files, marker, extension) {
   const markerSegments = findExplicitDirectory(files, marker);
   if (!markerSegments) return null;
@@ -1071,7 +1198,7 @@ function installDll(files, stagingPath) {
   return installUe4ssMod(files, stagingPath, "dlls", ".dll", MOD_TYPE_DLL, true);
 }
 
-// src/installers/unreal.ts
+// extensions/BlackMythWukong/src/installers/unreal.ts
 var INSTALL_CANCELLED = "Black Myth: Wukong mod installation cancelled by user";
 function findComboAnchor(files) {
   const gameRoot = findExplicitDirectory(files, GAME_FOLDER);
@@ -1207,7 +1334,7 @@ async function installPak(context, files) {
   return { instructions, modType: MOD_TYPE_PAK };
 }
 
-// src/loadOrder/fomod.ts
+// extensions/BlackMythWukong/src/loadOrder/fomod.ts
 function isPakModsDestination(destination) {
   const normalized = normalizeDeploymentPath(destination);
   const root = normalizeDeploymentPath(PAK_MODS_PATH);
@@ -1223,7 +1350,7 @@ function registerFomodPakAttributeExtractor(context) {
   context.registerPostInstallerAttributeExtractor(100, extractFomodPakAttributes);
 }
 
-// src/modTypes.ts
+// extensions/BlackMythWukong/src/modTypes.ts
 var MUTABLE_UE4SS_FILES = /* @__PURE__ */ new Set([
   "b1/binaries/win64/ue4ss-settings.ini",
   "b1/binaries/win64/ue4ss/ue4ss-settings.ini",
@@ -1278,7 +1405,83 @@ function registerBlackMythWukongModTypes(context) {
   register(context, MOD_TYPE_CSHARP, MOD_TYPE_PRIORITY.csharp, "CSharpLoader Mod", 60, testCSharpMod, installCSharpMod);
 }
 
-// src/requirements.ts
+// utils/shared-utils/dist/platform.js
+function getActivePlatformContext(context) {
+  const candidate = context?.platform;
+  if (!candidate || typeof candidate !== "object")
+    return void 0;
+  if (typeof candidate.platform !== "string" || !candidate.platform.trim())
+    return void 0;
+  return candidate;
+}
+function buildStoreQueries(config, preferredPlatform) {
+  const steamQueries = (config.steamAppIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((appId) => ({ store: "steam", appId }));
+  const epicQueries = [
+    ...(config.epicCatalogNamespaces ?? []).map((ns) => String(ns).trim()).filter(Boolean).map((catalogNamespace) => ({ store: "epic", catalogNamespace })),
+    ...(config.epicAppNames ?? []).map((name) => String(name).trim()).filter(Boolean).map((appName) => ({ store: "epic", appName })),
+    ...(config.epicCatalogItemIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((catalogItemId) => ({ store: "epic", catalogItemId }))
+  ];
+  const gogQueries = (config.gogProductIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((productId) => ({ store: "gog", productId }));
+  const xboxQueries = (config.xboxPackageFamilyNames ?? []).map((id) => String(id).trim()).filter(Boolean).map((packageFamilyName) => ({ store: "xbox", packageFamilyName }));
+  const extraQueries = [...config.extraQueries ?? []];
+  if (preferredPlatform === "epic") {
+    return [...epicQueries, ...steamQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "gog") {
+    return [...gogQueries, ...steamQueries, ...epicQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "xbox") {
+    return [...xboxQueries, ...steamQueries, ...epicQueries, ...gogQueries, ...extraQueries];
+  }
+  return [...steamQueries, ...epicQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+}
+async function resolveMultiPlatformGamePath(context, config, queryContext) {
+  const injectedFromQuery = typeof queryContext?.gamePath === "string" ? queryContext.gamePath.trim() : "";
+  if (injectedFromQuery)
+    return injectedFromQuery;
+  const activeCtx = getActivePlatformContext(context);
+  const injectedFromContext = typeof activeCtx?.gamePath === "string" ? activeCtx.gamePath.trim() : "";
+  if (injectedFromContext)
+    return injectedFromContext;
+  const storeHelper = context?.api?.util?.GameStoreHelper;
+  if (!storeHelper)
+    return void 0;
+  const preferredPlatform = queryContext?.platform ?? activeCtx?.platform;
+  const queries = buildStoreQueries(config, preferredPlatform);
+  if (typeof storeHelper.findByStore === "function" && queries.length > 0) {
+    try {
+      const found = await storeHelper.findByStore(queries);
+      if (found?.gamePath && found.gamePath.trim()) {
+        return found.gamePath.trim();
+      }
+    } catch {
+    }
+  }
+  const rawSteamIds = (config.steamAppIds ?? []).filter((id) => String(id ?? "").trim().length > 0);
+  if (rawSteamIds.length > 0 && typeof storeHelper.findByAppId === "function") {
+    const candidates = [
+      rawSteamIds.length === 1 ? rawSteamIds[0] : [...rawSteamIds]
+    ];
+    if (rawSteamIds.length === 1) {
+      const single = rawSteamIds[0];
+      const alt = typeof single === "number" ? String(single) : /^[1-9]\d*$/.test(single) ? Number(single) : void 0;
+      if (alt !== void 0)
+        candidates.push(alt);
+    }
+    for (const arg of candidates) {
+      try {
+        const found = await storeHelper.findByAppId(arg);
+        if (found?.gamePath && found.gamePath.trim()) {
+          return found.gamePath.trim();
+        }
+      } catch {
+      }
+    }
+  }
+  return void 0;
+}
+
+// extensions/BlackMythWukong/src/requirements.ts
 async function fileExists(context, filePath) {
   try {
     const stat = await context.api.util.fs.stat(filePath);
@@ -1325,9 +1528,13 @@ async function findFileRecursively(context, rootPath, targetName, maxDepth = 8, 
   }
   return false;
 }
-async function findGamePath(context) {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID);
-  return game?.gamePath;
+var EPIC_CATALOG_NAMESPACES = ["0e548758b82a4be785f435cedf306130"];
+async function findGamePath(context, queryCtx) {
+  return resolveMultiPlatformGamePath(
+    context,
+    { steamAppIds: [GAME_ID], epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES },
+    queryCtx
+  );
 }
 function requirement(key, name, modId, modType) {
   return {
@@ -1383,14 +1590,14 @@ async function getExtensionRequiredMods(context, gamePath) {
   };
 }
 
-// src/index.ts
+// extensions/BlackMythWukong/src/index.ts
 async function main(context) {
   context.registerGame({
     id: GAME_ID,
     name: GAME_NAME,
     shortName: GAME_SHORT_NAME,
     executable: EXECUTABLE,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx) => findGamePath(context, queryCtx),
     requiredFiles: [EXECUTABLE, GAME_FOLDER],
     setup: async (discovery) => getExtensionRequiredMods(context, String(discovery?.path || "")),
     environment: {

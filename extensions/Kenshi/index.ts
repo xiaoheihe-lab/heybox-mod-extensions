@@ -1,4 +1,8 @@
 import type { IExtensionContext } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 import path from 'path'
 
 export const GAME_ID = 233860
@@ -111,10 +115,11 @@ async function main(context: IExtensionContext): Promise<boolean> {
     modPath: MOD_PATH,
     modPathIsRelative: true,
     requiredFiles: [EXECUTABLE],
-    queryPath: async () => {
-      const game = await context.api.util.GameStoreHelper.findByAppId(STEAM_APP_ID)
-      return game?.gamePath
-    },
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => resolveMultiPlatformGamePath(
+      context,
+      { steamAppIds: [STEAM_APP_ID], epicCatalogNamespaces: ['ef2ca9fad90049ffa89aad61bd203b61'] },
+      queryCtx,
+    ),
     queryModPath: () => MOD_PATH,
     mergeMods: true,
     requiresCleanup: true,

@@ -15,7 +15,7 @@ async function main(context: IExtensionContext): Promise<boolean> {
     name: GAME_NAME,
     shortName: 'PBZ',
     executable: EXECUTABLE,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx?: { platform?: string; gamePath?: string }) => findGamePath(context, queryCtx),
     requiredFiles: [EXECUTABLE, 'ProjectPBZ/Content/Paks'],
     setup: async (discovery: any) => setupExtension(context, String(discovery?.path || '')),
     localModFeatures: getLocalModFeatures(),

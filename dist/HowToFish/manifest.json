@@ -1,4 +1,13 @@
 {
   "appid": "4001890",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "4001890"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  },
   "api_version": "1.6.0-alpha1"
 }

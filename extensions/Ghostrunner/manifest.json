@@ -1,4 +1,20 @@
 {
   "appid": "1139900",
-  "api_version": "1.17.0"
+  "api_version": "1.17.0",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "1139900"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    },
+    "epic": {
+      "catalogNamespaces": [
+        "95d0b9561be1464cb43bd029e94cf526"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  }
 }

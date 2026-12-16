@@ -1,4 +1,8 @@
 import type { DeploymentOptions, IExtensionContext, InstallerInstall, InstallerTest } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 import { registerFomodInstaller } from '@heybox-mod-extensions/fomod-utils'
 import {
   BRIDGE_TYPE,
@@ -53,11 +57,12 @@ export default function main(context: IExtensionContext) {
     }
   }
 
-  async function queryPath(): Promise<string | undefined> {
+  async function queryPath(queryCtx?: ExtensionQueryPathContext): Promise<string | undefined> {
+    const injected = typeof queryCtx?.gamePath === 'string' ? queryCtx.gamePath.trim() : ''
+    if (injected && await hasFile(injected, EXECUTABLE)) return injected
     if (selectedPath && await hasFile(selectedPath, EXECUTABLE)) return selectedPath
-    if (!GameStoreHelper) return undefined
-    const game = await GameStoreHelper.findByAppId(GAME_ID)
-    return game && await hasFile(game.gamePath, EXECUTABLE) ? game.gamePath : undefined
+    const resolved = await resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx)
+    return resolved && await hasFile(resolved, EXECUTABLE) ? resolved : undefined
   }
 
   async function getRequirementStatus(gamePath?: string) {

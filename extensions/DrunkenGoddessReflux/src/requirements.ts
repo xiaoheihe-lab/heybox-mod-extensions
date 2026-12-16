@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 import type { IExtensionContext, LocalModFeature } from 'heybox-mod-api'
 import {
   BINARIES_PATH,
@@ -29,9 +30,8 @@ async function fileExists(context: IExtensionContext, filePath: string): Promise
   }
 }
 
-export async function findGamePath(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  return game?.gamePath
+export async function findGamePath(context: IExtensionContext, queryCtx?: ExtensionQueryPathContext): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx)
 }
 
 export function getRequirementItems() {

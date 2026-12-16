@@ -106,6 +106,14 @@ export interface BethesdaStoreFolderOverride {
 }
 export interface BethesdaGameProfile {
     steamAppId: number;
+    /** 可选 Epic Games Store CatalogNamespace 列表（与宿主 `epic` 源对齐）。 */
+    epicCatalogNamespaces?: string[];
+    /** 可选 Epic Games Store AppName 列表。 */
+    epicAppNames?: string[];
+    /** 明确不支持脚本扩展（如 SKSE64 / F4SE）的平台列表；默认 ['epic', 'xbox']。 */
+    unsupportedScriptExtenderPlatforms?: BethesdaStore[];
+    /** 内部派生字段：当前运行实例明确绑定的商店平台（优先于目录特征嗅探）。 */
+    activeStoreOverride?: BethesdaStore;
     name: string;
     shortName: string;
     nexusGameDomainName: string;

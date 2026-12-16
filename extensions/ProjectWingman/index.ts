@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 import type { IExtensionContext } from 'heybox-mod-api'
 import { installPakArchive, testPakArchive } from './pak-installer'
 import { hasRootLayout, installRoot, ROOT_MOD_TYPE, testRoot } from './root-installer'
@@ -20,7 +21,7 @@ export function installPak(files: string[]) { return installPakArchive(files, OP
 export default function main(context: IExtensionContext): boolean {
   context.registerGame({
     id: GAME_ID, name: 'Project Wingman', executable: 'ProjectWingman.exe',
-    queryPath: async () => (await context.api.util.GameStoreHelper.findByAppId(String(GAME_ID)))?.gamePath,
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => resolveMultiPlatformGamePath(context, { steamAppIds: [String(GAME_ID)] }, queryCtx),
     requiredFiles: ['ProjectWingman.exe'], environment: { SteamAPPId: String(GAME_ID) },
     details: { steamAppId: GAME_ID, nexusGameDomainName: 'projectwingman', customOpenModsPath: MOD_PATH },
   })

@@ -1,4 +1,8 @@
 import type { IExtensionContext } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 
 const GAME_ID = 4348910
 const MELONLOADER_REQUIREMENT_MOD_ID = '129002'
@@ -146,12 +150,14 @@ export default async function main(context: IExtensionContext): Promise<boolean>
     return undefined
   }
   const validGame = async (path: string) => !!await detectBackend(path)
-  const findGamePath = async (): Promise<string | undefined> => {
+  const findGamePath = async (queryCtx?: ExtensionQueryPathContext): Promise<string | undefined> => {
+    const injected = typeof queryCtx?.gamePath === 'string' ? queryCtx.gamePath.trim() : ''
+    if (injected && await validGame(injected)) return injected
     if (selectedPath && await validGame(selectedPath)) return selectedPath
-    const found = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-    if (!found?.gamePath) return undefined
-    for (const path of [found.gamePath, context.api.util.path.join(found.gamePath, 'Probably Stolen')]) {
-      if (await validGame(path)) return path
+    const foundPath = await resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx)
+    if (!foundPath) return undefined
+    for (const candidate of [foundPath, context.api.util.path.join(foundPath, 'Probably Stolen')]) {
+      if (await validGame(candidate)) return candidate
     }
     return undefined
   }
