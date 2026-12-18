@@ -1,4 +1,13 @@
 {
   "appid": "883710",
-  "api_version": "1.8.0"
+  "api_version": "1.8.0",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "883710"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  }
 }

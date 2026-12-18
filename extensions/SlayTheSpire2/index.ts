@@ -1,5 +1,9 @@
 // @ts-nocheck
 import type { IExtensionContext } from 'heybox-mod-api';
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform';
 import path from 'path';
 
 // 游戏信息
@@ -152,16 +156,19 @@ const spec = {
   },
 };
 
-async function makeFindGame(api: any, gameSpec: any): Promise<string | undefined> {
-  const game = await api.util.GameStoreHelper.findByAppId(gameSpec.game.id);
-  return game?.gamePath;
+async function makeFindGame(
+  context: IExtensionContext,
+  gameSpec: any,
+  queryCtx?: ExtensionQueryPathContext,
+): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(context, { steamAppIds: [gameSpec.game.id] }, queryCtx);
 }
 
 async function applyGame(context: IExtensionContext, gameSpec: any) {
   console.log('apply game and doing something here', context);
   const game = {
     ...gameSpec.game,
-    queryPath: () => makeFindGame(context.api, gameSpec),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => makeFindGame(context, gameSpec, queryCtx),
     executable: () => gameSpec.game.executable,
   };
   context.registerGame(game);

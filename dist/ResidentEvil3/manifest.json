@@ -1,4 +1,13 @@
 {
   "appid": "952060",
-  "api_version": "1.8.0"
+  "api_version": "1.8.0",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "952060"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  }
 }

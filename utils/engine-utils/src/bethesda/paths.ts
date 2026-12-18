@@ -6,10 +6,21 @@ import type { IExtensionContext } from 'heybox-mod-api'
 import { isDirectory, isRegularFile } from './files.js'
 import type { BethesdaGameProfile, BethesdaStore } from './types.js'
 
-export async function detectBethesdaStore(gamePath?: string): Promise<BethesdaStore> {
+export function normalizeBethesdaStore(platform?: string): BethesdaStore | undefined {
+  const clean = String(platform || '').trim().toLowerCase()
+  if (clean === 'steam' || clean === 'gog' || clean === 'epic' || clean === 'xbox') return clean
+  return undefined
+}
+
+export async function detectBethesdaStore(
+  gamePath?: string,
+  activePlatform?: string,
+): Promise<BethesdaStore> {
+  const explicit = normalizeBethesdaStore(activePlatform)
+  if (explicit) return explicit
   if (!gamePath) return 'steam'
-  if (await isRegularFile(path.join(gamePath, 'appxmanifest.xml'))) return 'xbox'
   if (await isDirectory(path.join(gamePath, '.egstore'))) return 'epic'
+  if (await isRegularFile(path.join(gamePath, 'appxmanifest.xml'))) return 'xbox'
   try {
     const entries = await fs.promises.readdir(gamePath)
     if (entries.some((name) => /^goggame-\d+\.info$/i.test(name))) return 'gog'
@@ -109,7 +120,7 @@ async function getLocalAppDataRoots(envKey?: string): Promise<string[]> {
 }
 
 export async function resolveMyGamesDir(profile: BethesdaGameProfile, gamePath?: string): Promise<string> {
-  const store = await detectBethesdaStore(gamePath)
+  const store = await detectBethesdaStore(gamePath, profile.activeStoreOverride)
   const folder = profile.storeFolderOverrides?.[store]?.myGamesFolder || profile.myGamesFolder
   const roots = await getDocumentsRoots(profile.envDocumentsKey)
   if (roots.length === 1) return path.join(roots[0], 'My Games', folder)
@@ -121,7 +132,7 @@ export async function resolveMyGamesDir(profile: BethesdaGameProfile, gamePath?:
 }
 
 export async function resolveLocalAppDataDir(profile: BethesdaGameProfile, gamePath?: string): Promise<string> {
-  const store = await detectBethesdaStore(gamePath)
+  const store = await detectBethesdaStore(gamePath, profile.activeStoreOverride)
   const folder = profile.storeFolderOverrides?.[store]?.localAppDataFolder || profile.localAppDataFolder
   const roots = await getLocalAppDataRoots(profile.envLocalAppDataKey)
   if (roots.length === 1) return path.join(roots[0], folder)
@@ -190,17 +201,71 @@ export async function readWindowsRegistryValue(subKey: string, valueName: string
 export async function discoverBethesdaGamePath(
   context: IExtensionContext,
   profile: BethesdaGameProfile,
+  queryContext?: { platform?: string; gamePath?: string },
 ): Promise<string | undefined> {
-  try {
-    const found = await context.api.util.GameStoreHelper.findByAppId(profile.steamAppId)
-    if (found?.gamePath && await isDirectory(found.gamePath)) {
-      return found.gamePath
-    }
-  } catch {
-    // Fall through to registry lookup
+  const injectedQueryPath = typeof queryContext?.gamePath === 'string' ? queryContext.gamePath.trim() : ''
+  if (injectedQueryPath && await isDirectory(injectedQueryPath)) {
+    return injectedQueryPath
   }
 
-  if (profile.registrySubKey) {
+  const activePlatformCtx = (context as { platform?: { platform?: string; gamePath?: string } }).platform
+  const injectedCtxPath = typeof activePlatformCtx?.gamePath === 'string' ? activePlatformCtx.gamePath.trim() : ''
+  if (injectedCtxPath && await isDirectory(injectedCtxPath)) {
+    return injectedCtxPath
+  }
+
+  const preferredPlatform = normalizeBethesdaStore(
+    queryContext?.platform || activePlatformCtx?.platform || profile.activeStoreOverride,
+  )
+
+  const storeHelper = context.api?.util?.GameStoreHelper as
+    | (IExtensionContext['api']['util']['GameStoreHelper'] & {
+        findByStore?: (
+          query: Array<
+            | { store: 'steam'; appId: string | number }
+            | { store: 'epic'; catalogNamespace?: string; appName?: string }
+          >,
+        ) => Promise<{ gamePath?: string } | null | undefined>
+      })
+    | undefined
+
+  if (typeof storeHelper?.findByStore === 'function') {
+    const steamQueries = [{ store: 'steam' as const, appId: profile.steamAppId }]
+    const epicQueries = [
+      ...(profile.epicCatalogNamespaces ?? []).map((catalogNamespace) => ({
+        store: 'epic' as const,
+        catalogNamespace,
+      })),
+      ...(profile.epicAppNames ?? []).map((appName) => ({
+        store: 'epic' as const,
+        appName,
+      })),
+    ]
+    const orderedQueries = preferredPlatform === 'epic'
+      ? [...epicQueries, ...steamQueries]
+      : [...steamQueries, ...epicQueries]
+    try {
+      const found = await storeHelper.findByStore(orderedQueries)
+      if (found?.gamePath && await isDirectory(found.gamePath)) {
+        return found.gamePath
+      }
+    } catch {
+      // Fall through to legacy lookup
+    }
+  }
+
+  if (preferredPlatform !== 'epic') {
+    try {
+      const found = await context.api.util.GameStoreHelper.findByAppId(profile.steamAppId)
+      if (found?.gamePath && await isDirectory(found.gamePath)) {
+        return found.gamePath
+      }
+    } catch {
+      // Fall through to registry lookup
+    }
+  }
+
+  if (profile.registrySubKey && preferredPlatform !== 'epic') {
     const regPath = await readWindowsRegistryValue(
       profile.registrySubKey,
       profile.registryValueName || 'Installed Path',

@@ -1,4 +1,8 @@
 import type { IExtensionContext } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 
 const GAME_ID = 1139900
 const MOD_TYPE = `${GAME_ID}-pak`
@@ -103,7 +107,11 @@ export default function main(context: IExtensionContext): boolean {
     id: GAME_ID,
     name: 'Ghostrunner',
     executable: 'Ghostrunner.exe',
-    queryPath: async () => (await context.api.util.GameStoreHelper.findByAppId(String(GAME_ID)))?.gamePath,
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => resolveMultiPlatformGamePath(
+      context,
+      { steamAppIds: [String(GAME_ID)], epicCatalogNamespaces: ['95d0b9561be1464cb43bd029e94cf526'] },
+      queryCtx,
+    ),
     requiredFiles: ['Ghostrunner.exe'],
     environment: { SteamAPPId: String(GAME_ID) },
     details: {

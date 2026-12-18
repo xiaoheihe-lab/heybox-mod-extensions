@@ -1,3 +1,12 @@
 {
-  "appid": "3883570"
+  "appid": "3883570",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "3883570"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  }
 }

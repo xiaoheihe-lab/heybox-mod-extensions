@@ -1,5 +1,9 @@
 import type { IExtensionContext } from 'heybox-mod-api'
 import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
+import {
   archiveBaseName,
   archiveExtName,
   type CopyInstruction,
@@ -31,9 +35,20 @@ const MOD_TYPE_NATIVES = `${GAME_ID}-natives`
 const MOD_TYPE_PAK = `${GAME_ID}-pak`
 const MOD_TYPE_REFRAMEWORK_D2D = `${GAME_ID}-reframework-d2d`
 
-async function findGame(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  return game?.gamePath
+const EPIC_CATALOG_NAMESPACES = [
+  'cdf68ea2cdbd443ca0bd1de2d9cfea68',
+  'd21419f9ec5d40e189ac5a5681d388d5',
+] as const
+
+async function findGame(
+  context: IExtensionContext,
+  queryCtx?: ExtensionQueryPathContext,
+): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(
+    context,
+    { steamAppIds: [GAME_ID], epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES },
+    queryCtx,
+  )
 }
 
 async function fileExists(context: IExtensionContext, filePath: string): Promise<boolean> {
@@ -200,7 +215,7 @@ async function main(context: IExtensionContext): Promise<boolean> {
     name: GAME_NAME,
     shortName: 'RE9 Requiem',
     executable: EXECUTABLE,
-    queryPath: () => findGame(context),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => findGame(context, queryCtx),
     requiredFiles: [EXECUTABLE],
     setup: async (discovery: any) => getReframeworkStatus(context, String(discovery?.path || '')),
     environment: { SteamAPPId: String(GAME_ID) },

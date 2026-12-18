@@ -17,12 +17,90 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// index.ts
+// extensions/ProbablyStolen/index.ts
 var index_exports = {};
 __export(index_exports, {
   default: () => main
 });
 module.exports = __toCommonJS(index_exports);
+
+// utils/shared-utils/dist/platform.js
+function getActivePlatformContext(context) {
+  const candidate = context?.platform;
+  if (!candidate || typeof candidate !== "object")
+    return void 0;
+  if (typeof candidate.platform !== "string" || !candidate.platform.trim())
+    return void 0;
+  return candidate;
+}
+function buildStoreQueries(config, preferredPlatform) {
+  const steamQueries = (config.steamAppIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((appId) => ({ store: "steam", appId }));
+  const epicQueries = [
+    ...(config.epicCatalogNamespaces ?? []).map((ns) => String(ns).trim()).filter(Boolean).map((catalogNamespace) => ({ store: "epic", catalogNamespace })),
+    ...(config.epicAppNames ?? []).map((name) => String(name).trim()).filter(Boolean).map((appName) => ({ store: "epic", appName })),
+    ...(config.epicCatalogItemIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((catalogItemId) => ({ store: "epic", catalogItemId }))
+  ];
+  const gogQueries = (config.gogProductIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((productId) => ({ store: "gog", productId }));
+  const xboxQueries = (config.xboxPackageFamilyNames ?? []).map((id) => String(id).trim()).filter(Boolean).map((packageFamilyName) => ({ store: "xbox", packageFamilyName }));
+  const extraQueries = [...config.extraQueries ?? []];
+  if (preferredPlatform === "epic") {
+    return [...epicQueries, ...steamQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "gog") {
+    return [...gogQueries, ...steamQueries, ...epicQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "xbox") {
+    return [...xboxQueries, ...steamQueries, ...epicQueries, ...gogQueries, ...extraQueries];
+  }
+  return [...steamQueries, ...epicQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+}
+async function resolveMultiPlatformGamePath(context, config, queryContext) {
+  const injectedFromQuery = typeof queryContext?.gamePath === "string" ? queryContext.gamePath.trim() : "";
+  if (injectedFromQuery)
+    return injectedFromQuery;
+  const activeCtx = getActivePlatformContext(context);
+  const injectedFromContext = typeof activeCtx?.gamePath === "string" ? activeCtx.gamePath.trim() : "";
+  if (injectedFromContext)
+    return injectedFromContext;
+  const storeHelper = context?.api?.util?.GameStoreHelper;
+  if (!storeHelper)
+    return void 0;
+  const preferredPlatform = queryContext?.platform ?? activeCtx?.platform;
+  const queries = buildStoreQueries(config, preferredPlatform);
+  if (typeof storeHelper.findByStore === "function" && queries.length > 0) {
+    try {
+      const found = await storeHelper.findByStore(queries);
+      if (found?.gamePath && found.gamePath.trim()) {
+        return found.gamePath.trim();
+      }
+    } catch {
+    }
+  }
+  const rawSteamIds = (config.steamAppIds ?? []).filter((id) => String(id ?? "").trim().length > 0);
+  if (rawSteamIds.length > 0 && typeof storeHelper.findByAppId === "function") {
+    const candidates = [
+      rawSteamIds.length === 1 ? rawSteamIds[0] : [...rawSteamIds]
+    ];
+    if (rawSteamIds.length === 1) {
+      const single = rawSteamIds[0];
+      const alt = typeof single === "number" ? String(single) : /^[1-9]\d*$/.test(single) ? Number(single) : void 0;
+      if (alt !== void 0)
+        candidates.push(alt);
+    }
+    for (const arg of candidates) {
+      try {
+        const found = await storeHelper.findByAppId(arg);
+        if (found?.gamePath && found.gamePath.trim()) {
+          return found.gamePath.trim();
+        }
+      } catch {
+      }
+    }
+  }
+  return void 0;
+}
+
+// extensions/ProbablyStolen/index.ts
 var GAME_ID = 4348910;
 var MELONLOADER_REQUIREMENT_MOD_ID = "129002";
 var EXECUTABLE = "Probably Stolen.exe";
@@ -153,12 +231,14 @@ async function main(context) {
     return void 0;
   };
   const validGame = async (path) => !!await detectBackend(path);
-  const findGamePath = async () => {
+  const findGamePath = async (queryCtx) => {
+    const injected = typeof queryCtx?.gamePath === "string" ? queryCtx.gamePath.trim() : "";
+    if (injected && await validGame(injected)) return injected;
     if (selectedPath && await validGame(selectedPath)) return selectedPath;
-    const found = await context.api.util.GameStoreHelper.findByAppId(GAME_ID);
-    if (!found?.gamePath) return void 0;
-    for (const path of [found.gamePath, context.api.util.path.join(found.gamePath, "Probably Stolen")]) {
-      if (await validGame(path)) return path;
+    const foundPath = await resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx);
+    if (!foundPath) return void 0;
+    for (const candidate of [foundPath, context.api.util.path.join(foundPath, "Probably Stolen")]) {
+      if (await validGame(candidate)) return candidate;
     }
     return void 0;
   };

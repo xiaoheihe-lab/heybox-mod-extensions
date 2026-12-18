@@ -10,6 +10,7 @@
     "test:real": "node test/run-real-package-test.mjs"
   },
   "devDependencies": {
+    "@heybox-mod-extensions/shared-utils": "workspace:*",
     "heybox-mod-api": "1.8.0",
     "typescript": "^5.7.0"
   }

@@ -1,6 +1,9 @@
 import path from 'node:path';
 import { isRegularFile, normalizeSlash } from './files.js';
+import { detectBethesdaStore } from './paths.js';
 export const BETHESDA_REQUIRED_MODS_CODE = 'EXTENSION_REQUIRED_MODS_MISSING';
+export const BETHESDA_PLATFORM_UNSUPPORTED_CODE = 'EXTENSION_PLATFORM_UNSUPPORTED';
+const DEFAULT_UNSUPPORTED_SCRIPT_EXTENDER_STORES = ['epic', 'xbox'];
 function escapeRegExp(text) {
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -161,8 +164,22 @@ export function createScriptExtenderRequirementSupport(profile, modTypes, resolv
             ...(groups.length > 0 ? { groups } : null),
         };
     };
+    const unsupportedStores = profile.unsupportedScriptExtenderPlatforms ?? DEFAULT_UNSUPPORTED_SCRIPT_EXTENDER_STORES;
+    const isStoreUnsupported = (store) => (Boolean(store && unsupportedStores.includes(store)));
+    const formatStoreLabel = (store) => (store === 'epic' ? 'Epic' : store === 'xbox' ? 'Xbox / Microsoft Store' : store.toUpperCase());
     const getStatus = async (gamePath) => {
         const resolvedGamePath = String(gamePath || (await resolveGamePath()) || '');
+        const store = await detectBethesdaStore(resolvedGamePath || undefined, profile.activeStoreOverride);
+        if (isStoreUnsupported(store)) {
+            return {
+                installed: false,
+                gamePath: resolvedGamePath,
+                loaderPath: '',
+                requirementConfigured: false,
+                requirements: [],
+                unsupportedPlatform: store,
+            };
+        }
         const loaderPath = resolvedGamePath
             ? path.join(resolvedGamePath, profile.scriptExtender.loaderExe)
             : '';
@@ -179,7 +196,7 @@ export function createScriptExtenderRequirementSupport(profile, modTypes, resolv
     };
     const getRequiredMods = async (gamePath) => {
         const status = await getStatus(gamePath);
-        if (status.installed || !requirementConfigured)
+        if (status.unsupportedPlatform || status.installed || !requirementConfigured)
             return status;
         const payload = buildPayload(status.gamePath);
         return {
@@ -190,10 +207,16 @@ export function createScriptExtenderRequirementSupport(profile, modTypes, resolv
         };
     };
     const assertInstalledForInstructions = async (instructions) => {
-        if (!requirementConfigured || !needsScriptExtender(instructions, profile))
+        if (!needsScriptExtender(instructions, profile))
             return;
         const status = await getStatus();
-        if (status.installed)
+        if (status.unsupportedPlatform) {
+            throw Object.assign(new Error(`当前 ${formatStoreLabel(status.unsupportedPlatform)} 版本暂不支持 ${profile.scriptExtender.name}（${profile.scriptExtender.shortName}）脚本扩展插件，请仅安装材质、模型或常规 ESP/ESL 模组。`), {
+                code: BETHESDA_PLATFORM_UNSUPPORTED_CODE,
+                platform: status.unsupportedPlatform,
+            });
+        }
+        if (!requirementConfigured || status.installed)
             return;
         throw Object.assign(new Error(`请先安装并启用 ${profile.scriptExtender.name}，再启用包含 ${profile.scriptExtender.shortName} DLL 插件的 Mod。`), {
             code: BETHESDA_REQUIRED_MODS_CODE,
@@ -201,6 +224,8 @@ export function createScriptExtenderRequirementSupport(profile, modTypes, resolv
         });
     };
     const getLocalModFeatures = () => {
+        if (isStoreUnsupported(profile.activeStoreOverride))
+            return [];
         const modIds = complex.configured
             ? complex.allModIds
             : (validSimpleModId ? [Number(validSimpleModId)] : []);

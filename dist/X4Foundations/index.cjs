@@ -40,6 +40,84 @@ __export(index_exports, {
   testX4Mod: () => testX4Mod
 });
 module.exports = __toCommonJS(index_exports);
+
+// utils/shared-utils/dist/platform.js
+function getActivePlatformContext(context) {
+  const candidate = context?.platform;
+  if (!candidate || typeof candidate !== "object")
+    return void 0;
+  if (typeof candidate.platform !== "string" || !candidate.platform.trim())
+    return void 0;
+  return candidate;
+}
+function buildStoreQueries(config, preferredPlatform) {
+  const steamQueries = (config.steamAppIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((appId) => ({ store: "steam", appId }));
+  const epicQueries = [
+    ...(config.epicCatalogNamespaces ?? []).map((ns) => String(ns).trim()).filter(Boolean).map((catalogNamespace) => ({ store: "epic", catalogNamespace })),
+    ...(config.epicAppNames ?? []).map((name) => String(name).trim()).filter(Boolean).map((appName) => ({ store: "epic", appName })),
+    ...(config.epicCatalogItemIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((catalogItemId) => ({ store: "epic", catalogItemId }))
+  ];
+  const gogQueries = (config.gogProductIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((productId) => ({ store: "gog", productId }));
+  const xboxQueries = (config.xboxPackageFamilyNames ?? []).map((id) => String(id).trim()).filter(Boolean).map((packageFamilyName) => ({ store: "xbox", packageFamilyName }));
+  const extraQueries = [...config.extraQueries ?? []];
+  if (preferredPlatform === "epic") {
+    return [...epicQueries, ...steamQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "gog") {
+    return [...gogQueries, ...steamQueries, ...epicQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "xbox") {
+    return [...xboxQueries, ...steamQueries, ...epicQueries, ...gogQueries, ...extraQueries];
+  }
+  return [...steamQueries, ...epicQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+}
+async function resolveMultiPlatformGamePath(context, config, queryContext) {
+  const injectedFromQuery = typeof queryContext?.gamePath === "string" ? queryContext.gamePath.trim() : "";
+  if (injectedFromQuery)
+    return injectedFromQuery;
+  const activeCtx = getActivePlatformContext(context);
+  const injectedFromContext = typeof activeCtx?.gamePath === "string" ? activeCtx.gamePath.trim() : "";
+  if (injectedFromContext)
+    return injectedFromContext;
+  const storeHelper = context?.api?.util?.GameStoreHelper;
+  if (!storeHelper)
+    return void 0;
+  const preferredPlatform = queryContext?.platform ?? activeCtx?.platform;
+  const queries = buildStoreQueries(config, preferredPlatform);
+  if (typeof storeHelper.findByStore === "function" && queries.length > 0) {
+    try {
+      const found = await storeHelper.findByStore(queries);
+      if (found?.gamePath && found.gamePath.trim()) {
+        return found.gamePath.trim();
+      }
+    } catch {
+    }
+  }
+  const rawSteamIds = (config.steamAppIds ?? []).filter((id) => String(id ?? "").trim().length > 0);
+  if (rawSteamIds.length > 0 && typeof storeHelper.findByAppId === "function") {
+    const candidates = [
+      rawSteamIds.length === 1 ? rawSteamIds[0] : [...rawSteamIds]
+    ];
+    if (rawSteamIds.length === 1) {
+      const single = rawSteamIds[0];
+      const alt = typeof single === "number" ? String(single) : /^[1-9]\d*$/.test(single) ? Number(single) : void 0;
+      if (alt !== void 0)
+        candidates.push(alt);
+    }
+    for (const arg of candidates) {
+      try {
+        const found = await storeHelper.findByAppId(arg);
+        if (found?.gamePath && found.gamePath.trim()) {
+          return found.gamePath.trim();
+        }
+      } catch {
+      }
+    }
+  }
+  return void 0;
+}
+
+// extensions/X4Foundations/index.ts
 var import_fs = __toESM(require("fs"));
 var import_path = __toESM(require("path"));
 var GAME_ID = 392160;
@@ -138,10 +216,10 @@ async function discoverExtensions(context, files, stagingPath, options) {
   }
   return extensions;
 }
-async function findGamePath(context) {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID);
-  if (!game?.gamePath || !import_fs.default.existsSync(import_path.default.join(game.gamePath, EXECUTABLE))) return void 0;
-  return game.gamePath;
+async function findGamePath(context, queryCtx) {
+  const gamePath = await resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx);
+  if (!gamePath || !import_fs.default.existsSync(import_path.default.join(gamePath, EXECUTABLE))) return void 0;
+  return gamePath;
 }
 async function installX4Mod(context, files, stagingPath, options) {
   const entries = normalizeFiles(files);
@@ -264,7 +342,7 @@ async function main(context) {
     requiredFiles: [EXECUTABLE],
     modPath: MOD_PATH,
     modPathIsRelative: true,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx) => findGamePath(context, queryCtx),
     queryModPath: () => MOD_PATH,
     mergeMods: true,
     requiresCleanup: true,

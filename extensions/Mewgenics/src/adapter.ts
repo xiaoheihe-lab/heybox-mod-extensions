@@ -6,6 +6,10 @@ import type {
   InstallerTest,
 } from 'heybox-mod-api'
 import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
+import {
   type ModPathEntry,
   type ScannedMods,
   naturalCompare,
@@ -619,8 +623,7 @@ export function registerMewgenics(context: IExtensionContext): boolean {
   const resolveGamePath = async (explicitPath?: string): Promise<string | undefined> => {
     if (explicitPath) return explicitPath
     if (selectedGamePath) return selectedGamePath
-    const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-    return game?.gamePath
+    return resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] })
   }
 
   context.registerGame({
@@ -633,12 +636,12 @@ export function registerMewgenics(context: IExtensionContext): boolean {
     requiresCleanup: true,
     modPath: MODS_DIR,
     modPathIsRelative: true,
-    queryPath: async () => {
-      const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-      if (game?.gamePath) {
-        selectedGamePath = game.gamePath
+    queryPath: async (queryCtx?: ExtensionQueryPathContext) => {
+      const resolved = await resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx)
+      if (resolved) {
+        selectedGamePath = resolved
       }
-      return game?.gamePath
+      return resolved
     },
     setup: async (discovery?: { path?: string; gamePath?: string }) => {
       const candidate = discovery?.path || discovery?.gamePath || await resolveGamePath()

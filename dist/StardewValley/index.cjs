@@ -27,7 +27,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// src/index.ts
+// extensions/StardewValley/src/index.ts
 var index_exports = {};
 __export(index_exports, {
   default: () => index_default
@@ -37,7 +37,7 @@ var import_fs3 = __toESM(require("fs"));
 var import_path3 = __toESM(require("path"));
 var import_os = __toESM(require("os"));
 
-// src/configMod.ts
+// extensions/StardewValley/src/configMod.ts
 var import_fs = __toESM(require("fs"));
 var import_path = __toESM(require("path"));
 var CONFIG_FILE = "config.json";
@@ -123,7 +123,7 @@ function createConfigModActions(getGamePath) {
   };
 }
 
-// src/manifests.ts
+// extensions/StardewValley/src/manifests.ts
 var import_fs2 = __toESM(require("fs"));
 var import_path2 = __toESM(require("path"));
 var MOD_MANIFEST = "manifest.json";
@@ -212,10 +212,12 @@ function normalizeJSON(input) {
 }
 function parseManifestFile(filePath) {
   const raw = import_fs2.default.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+  console.log("raw", raw);
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch (e) {
+    console.log(`Invalid Stardew manifest: ${filePath}`, "try noralize", e);
     parsed = JSON.parse(normalizeJSON(raw));
   }
   if (!parsed || typeof parsed !== "object") throw new Error(`Invalid Stardew manifest: ${filePath}`);
@@ -283,7 +285,7 @@ function createManifestAttributeExtractor() {
   };
 }
 
-// src/index.ts
+// extensions/StardewValley/src/index.ts
 var GAME_ID = "stardewvalley";
 var STEAM_APPID = 413150;
 var MODS_REL_PATH2 = "Mods";
@@ -507,7 +509,21 @@ function main(context) {
   const setSmapiExePath = (filePath) => {
     cachedSmapiExePath = String(filePath || "");
   };
-  const queryPath = async () => {
+  const activePlatform = String(
+    context.platform?.platform || ""
+  ).trim().toLowerCase();
+  const isSteamInstance = !activePlatform || activePlatform === "steam";
+  const queryPath = async (queryCtx) => {
+    const injectedQueryPath = typeof queryCtx?.gamePath === "string" ? queryCtx.gamePath.trim() : "";
+    if (injectedQueryPath) {
+      cachedGamePath = injectedQueryPath;
+      return cachedGamePath;
+    }
+    const injectedCtxPath = context.platform?.gamePath;
+    if (typeof injectedCtxPath === "string" && injectedCtxPath.trim()) {
+      cachedGamePath = injectedCtxPath.trim();
+      return cachedGamePath;
+    }
     const found = await context.api.util.GameStoreHelper.findByAppId([
       String(STEAM_APPID),
       "1453375253",
@@ -602,6 +618,26 @@ function main(context) {
     if (Number(payload?.mod_id ?? payload?.modId ?? 0) !== SMAPI_MOD_ID) return;
     const smapiExePath = cachedSmapiExePath || await resolveSmapiExePath();
     if (!smapiExePath) return;
+    if (!isSteamInstance) {
+      const reason = `SMAPI \u5DF2\u5B89\u88C5\u3002\u5F53\u524D\u4E3A\u975E Steam \u5E73\u53F0\uFF0C\u8BF7\u76F4\u63A5\u8FD0\u884C ${smapiExecutable()} \u542F\u52A8\u6E38\u620F\u4EE5\u52A0\u8F7D\u6A21\u7EC4\u3002`;
+      const launchUtil = context.api?.util?.launch;
+      if (typeof launchUtil?.guideLaunchArguments === "function") {
+        await launchUtil.guideLaunchArguments({
+          args: "",
+          reason,
+          alternativeExecutable: smapiExePath
+        }).catch(() => void 0);
+      } else {
+        context.api.util.ui.notify({
+          type: "non_steam_smapi_launch_hint",
+          display: "toast",
+          variant: "info",
+          title: "\u8BF7\u901A\u8FC7 SMAPI \u542F\u52A8\u6E38\u620F",
+          content: reason
+        });
+      }
+      return;
+    }
     const expected = buildSmapiSteamLaunchOptions(smapiExePath);
     const current = await context.api.util.steam.getLaunchOptions(STEAM_APPID);
     if (current.length > 0 && current.every((entry) => String(entry?.launchOptions || "") === expected)) {
@@ -640,6 +676,7 @@ function main(context) {
   }
   async function clearSmapiSteamLaunchOptions(payload) {
     if (Number(payload?.mod_id ?? payload?.modId ?? 0) !== SMAPI_MOD_ID) return;
+    if (!isSteamInstance) return;
     const current = await context.api.util.steam.getLaunchOptions(STEAM_APPID);
     if (current.length > 0 && current.every((entry) => String(entry?.launchOptions || "") === "")) {
       return;

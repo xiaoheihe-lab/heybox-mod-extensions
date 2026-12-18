@@ -1,4 +1,23 @@
 {
   "appid": "377160",
-  "api_version": "1.25.0"
+  "api_version": "2.0.0",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "377160"
+      ],
+      "support": "full",
+      "layoutGroup": "bethesda-steam"
+    },
+    "epic": {
+      "catalogNamespaces": [
+        "9c1a74145a9145ec803d7452e80819a0"
+      ],
+      "support": "partial",
+      "layoutGroup": "bethesda-epic",
+      "limitations": [
+        "Epic 版暂不支持 F4SE 脚本扩展插件，仅支持材质、模型与常规 ESP/ESL/BA2 模组"
+      ]
+    }
+  }
 }

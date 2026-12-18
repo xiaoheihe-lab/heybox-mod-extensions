@@ -1,6 +1,10 @@
 import fs from 'fs'
 import path from 'path'
 import type { IExtensionContext } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 
 const GAME_ID = 294100
 const MOD_TYPE_ID = 'rimworld-steam-mod'
@@ -40,9 +44,17 @@ function toDestinationPath(context: IExtensionContext, segments: string[]): stri
   return path.join(...safeSegments)
 }
 
-async function findGame(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  return game?.gamePath
+const EPIC_CATALOG_NAMESPACES = ['7051eadbb8c2435caf32a9bc0dc17936'] as const
+
+async function findGame(
+  context: IExtensionContext,
+  queryCtx?: ExtensionQueryPathContext,
+): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(
+    context,
+    { steamAppIds: [GAME_ID], epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES },
+    queryCtx,
+  )
 }
 
 function isAboutFile(filePath: string): boolean {
@@ -161,7 +173,7 @@ async function main(context: IExtensionContext): Promise<boolean> {
     id: GAME_ID,
     name: 'RimWorld',
     mergeMods: true,
-    queryPath: () => findGame(context),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => findGame(context, queryCtx),
     logo: 'gameart.jpg',
     executable: 'RimWorldWin64.exe',
     requiredFiles: ['RimWorldWin64.exe'],

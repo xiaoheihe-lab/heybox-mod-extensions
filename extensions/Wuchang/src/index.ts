@@ -11,7 +11,7 @@ export default async function main(context: IExtensionContext) {
   const resolvePath = async () => setupPath || await findGamePath(context) || ''
   context.registerGame({
     id: GAME_ID, name: GAME_NAME, shortName: 'WUCHANG', executable: EXECUTABLE,
-    queryPath: () => findGamePath(context), requiredFiles: [GAME_FOLDER],
+    queryPath: (queryCtx?: { platform?: string; gamePath?: string }) => findGamePath(context, queryCtx), requiredFiles: [GAME_FOLDER],
     environment: { SteamAPPId: String(GAME_ID) },
     details: { steamAppId: GAME_ID, nexusGameDomainName: 'wuchangfallenfeathers', customOpenModsPath: PAK_PATH, supportsSymlinks: false },
     setup: async (discovery: { path?: string; gamePath?: string }) => {

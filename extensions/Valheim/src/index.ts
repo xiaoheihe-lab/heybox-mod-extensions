@@ -6,7 +6,7 @@ import { findGamePath, getExtensionRequiredMods } from './requirements'
 export default async function main(context: IExtensionContext): Promise<boolean> {
   context.registerGame({
     id: GAME_ID, name: '英灵神殿', shortName: 'Valheim', executable: 'valheim.exe',
-    requiredFiles: ['valheim.exe'], queryPath: () => findGamePath(context),
+    requiredFiles: ['valheim.exe'], queryPath: (queryCtx?: { platform?: string; gamePath?: string }) => findGamePath(context, queryCtx),
     modPath: '.', modPathIsRelative: true, queryModPath: () => '.',
     mergeMods: true, requiresCleanup: true,
     setup: async (discovery: any) => getExtensionRequiredMods(context, String(discovery?.path || '')),

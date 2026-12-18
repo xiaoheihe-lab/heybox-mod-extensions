@@ -17,7 +17,7 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// index.ts
+// extensions/DrunkenGoddessReflux/index.ts
 var index_exports = {};
 __export(index_exports, {
   default: () => src_default,
@@ -69,7 +69,7 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 
-// src/constants.ts
+// extensions/DrunkenGoddessReflux/src/constants.ts
 var GAME_ID = 4150720;
 var GAME_NAME = "Drunken Goddess Reflux";
 var GAME_SHORT_NAME = "DGR";
@@ -147,7 +147,7 @@ var INSTALLER_PRIORITY = {
   fomod: 100
 };
 
-// ../../utils/fomod-utils/src/security/paths.ts
+// utils/fomod-utils/src/security/paths.ts
 var DRIVE_OR_UNC = /^(?:[a-z]:|\\\\|\/\/)/i;
 function normalizeArchivePath(input, allowEmpty = false) {
   const raw = String(input ?? "").replace(/\\/g, "/").trim();
@@ -187,7 +187,7 @@ function findFomodRoot(files) {
   };
 }
 
-// ../../utils/fomod-utils/src/security/xml.ts
+// utils/fomod-utils/src/security/xml.ts
 var MAX_XML_BYTES = 2 * 1024 * 1024;
 var MAX_OPTIONS = 2e3;
 function decodeXmlContent(raw) {
@@ -237,7 +237,7 @@ function assertSupportedXmlFeatures(xml, options = {}) {
   throw error;
 }
 
-// ../../utils/fomod-utils/src/parser/xml-helpers.ts
+// utils/fomod-utils/src/parser/xml-helpers.ts
 function list(value) {
   if (value === void 0 || value === null) return [];
   return Array.isArray(value) ? value : [value];
@@ -256,7 +256,7 @@ function boolAttr(node, name) {
   return attr(node, name, "false").toLowerCase() === "true";
 }
 
-// ../../utils/fomod-utils/src/parser/module-config.ts
+// utils/fomod-utils/src/parser/module-config.ts
 var OPTION_TYPES = /* @__PURE__ */ new Set(["Required", "Recommended", "Optional", "NotUsable", "CouldBeUsable"]);
 var GROUP_TYPES = /* @__PURE__ */ new Set(["SelectAny", "SelectAll", "SelectExactlyOne", "SelectAtMostOne", "SelectAtLeastOne"]);
 var fileOrder = 0;
@@ -415,7 +415,7 @@ function parseModuleConfig(parsed, options = {}) {
   return model;
 }
 
-// ../../utils/fomod-utils/src/parser/info.ts
+// utils/fomod-utils/src/parser/info.ts
 function parseInfoXml(parsed) {
   const root = first(parsed.fomod || parsed.Fomod || parsed.fomodInfo || Object.values(parsed)[0]);
   if (!root || typeof root !== "object") return {};
@@ -427,7 +427,7 @@ function parseInfoXml(parsed) {
   };
 }
 
-// ../../utils/fomod-utils/src/installer/errors.ts
+// utils/fomod-utils/src/installer/errors.ts
 var FomodError = class extends Error {
   code;
   details;
@@ -444,7 +444,7 @@ function asFomodError(error, fallbackCode = "FOMOD_INVALID_CONFIG") {
   return new FomodError(String(value?.code || fallbackCode), String(value?.message || value || "FOMOD installation failed"), value?.details);
 }
 
-// ../../utils/fomod-utils/src/evaluator/dependencies.ts
+// utils/fomod-utils/src/evaluator/dependencies.ts
 function compareVersionAtLeast(actual, required) {
   const req = String(required || "").trim();
   if (!req) return true;
@@ -514,7 +514,7 @@ function resolveOptionType(descriptor, state) {
   return descriptor.defaultType;
 }
 
-// ../../utils/fomod-utils/src/evaluator/selection.ts
+// utils/fomod-utils/src/evaluator/selection.ts
 function defaultSelections(group, optionTypes2) {
   const usable = group.options.filter((option) => optionTypes2[option.id] !== "NotUsable");
   const required = usable.filter((option) => optionTypes2[option.id] === "Required").map((option) => option.id);
@@ -543,7 +543,7 @@ function validateStepSelections(step, selectedIds, optionTypes2) {
   return result;
 }
 
-// ../../utils/fomod-utils/src/installer/files.ts
+// utils/fomod-utils/src/installer/files.ts
 function expandFileItems(items, archiveFiles, packageRoot) {
   const byLower = new Map(archiveFiles.map((source) => [source.replace(/\\/g, "/").toLowerCase(), source]));
   const mappings = [];
@@ -590,7 +590,7 @@ function expandFileItems(items, archiveFiles, packageRoot) {
   }));
 }
 
-// ../../utils/fomod-utils/src/installer/images.ts
+// utils/fomod-utils/src/installer/images.ts
 var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 var MIME_BY_EXT = {
   png: "image/png",
@@ -615,7 +615,7 @@ async function loadImageDataUrl(imagePath, packageRoot, stagingPath, pathApi, fs
   }
 }
 
-// ../../utils/fomod-utils/src/installer/run.ts
+// utils/fomod-utils/src/installer/run.ts
 function flattenSelections(selections) {
   return new Set(Object.values(selections).flat());
 }
@@ -809,7 +809,7 @@ async function runFomod(options) {
   return { instructions, state };
 }
 
-// ../../utils/fomod-utils/src/installer/register.ts
+// utils/fomod-utils/src/installer/register.ts
 async function sha256(value) {
   const bytes = new TextEncoder().encode(value);
   const cryptoApi = globalThis.crypto?.subtle;
@@ -887,7 +887,7 @@ function registerFomodInstaller(contextValue, options) {
   });
 }
 
-// src/paths.ts
+// extensions/DrunkenGoddessReflux/src/paths.ts
 function normalizeArchivePath2(filePath) {
   return String(filePath || "").replace(/\\/g, "/").replace(/^\/+/, "");
 }
@@ -938,7 +938,7 @@ function fallbackFolderId(stagingPath, fallback = "DrunkenGoddessRefluxMod") {
   return leaf.replace(/\.installing$/i, "").replace(/\.(zip|rar|7z)$/i, "") || fallback;
 }
 
-// src/installers.ts
+// extensions/DrunkenGoddessReflux/src/installers.ts
 var FOMOD_CONFIG = /(^|\/)fomod\/moduleconfig\.xml$/i;
 var CONTENT_MARKERS = new Set(CONTENT_ROOT_DIRECTORIES.map((dir) => dir.toLowerCase()));
 var ROOT_MARKERS = new Set(ROOT_DIRECTORIES.map((dir) => dir.toLowerCase()));
@@ -1759,7 +1759,7 @@ function normalizeFomodDestination(destination) {
   return segments.join("/");
 }
 
-// src/policy.ts
+// extensions/DrunkenGoddessReflux/src/policy.ts
 var MUTABLE_UE4SS_FILES = /* @__PURE__ */ new Set([
   `${BINARIES_PATH}/${UE4SS_SETTINGS}`.toLowerCase(),
   `${BINARIES_PATH}/ue4ss/${UE4SS_SETTINGS}`.toLowerCase(),
@@ -1780,7 +1780,7 @@ function applyMutableFilePolicies(result) {
   };
 }
 
-// src/modTypes.ts
+// extensions/DrunkenGoddessReflux/src/modTypes.ts
 function isTargetGame2(gameId) {
   return Number(gameId) === GAME_ID;
 }
@@ -1928,7 +1928,83 @@ function registerDrunkenGoddessRefluxModTypes(context) {
   );
 }
 
-// src/requirements.ts
+// utils/shared-utils/dist/platform.js
+function getActivePlatformContext(context) {
+  const candidate = context?.platform;
+  if (!candidate || typeof candidate !== "object")
+    return void 0;
+  if (typeof candidate.platform !== "string" || !candidate.platform.trim())
+    return void 0;
+  return candidate;
+}
+function buildStoreQueries(config, preferredPlatform) {
+  const steamQueries = (config.steamAppIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((appId) => ({ store: "steam", appId }));
+  const epicQueries = [
+    ...(config.epicCatalogNamespaces ?? []).map((ns) => String(ns).trim()).filter(Boolean).map((catalogNamespace) => ({ store: "epic", catalogNamespace })),
+    ...(config.epicAppNames ?? []).map((name) => String(name).trim()).filter(Boolean).map((appName) => ({ store: "epic", appName })),
+    ...(config.epicCatalogItemIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((catalogItemId) => ({ store: "epic", catalogItemId }))
+  ];
+  const gogQueries = (config.gogProductIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((productId) => ({ store: "gog", productId }));
+  const xboxQueries = (config.xboxPackageFamilyNames ?? []).map((id) => String(id).trim()).filter(Boolean).map((packageFamilyName) => ({ store: "xbox", packageFamilyName }));
+  const extraQueries = [...config.extraQueries ?? []];
+  if (preferredPlatform === "epic") {
+    return [...epicQueries, ...steamQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "gog") {
+    return [...gogQueries, ...steamQueries, ...epicQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "xbox") {
+    return [...xboxQueries, ...steamQueries, ...epicQueries, ...gogQueries, ...extraQueries];
+  }
+  return [...steamQueries, ...epicQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+}
+async function resolveMultiPlatformGamePath(context, config, queryContext) {
+  const injectedFromQuery = typeof queryContext?.gamePath === "string" ? queryContext.gamePath.trim() : "";
+  if (injectedFromQuery)
+    return injectedFromQuery;
+  const activeCtx = getActivePlatformContext(context);
+  const injectedFromContext = typeof activeCtx?.gamePath === "string" ? activeCtx.gamePath.trim() : "";
+  if (injectedFromContext)
+    return injectedFromContext;
+  const storeHelper = context?.api?.util?.GameStoreHelper;
+  if (!storeHelper)
+    return void 0;
+  const preferredPlatform = queryContext?.platform ?? activeCtx?.platform;
+  const queries = buildStoreQueries(config, preferredPlatform);
+  if (typeof storeHelper.findByStore === "function" && queries.length > 0) {
+    try {
+      const found = await storeHelper.findByStore(queries);
+      if (found?.gamePath && found.gamePath.trim()) {
+        return found.gamePath.trim();
+      }
+    } catch {
+    }
+  }
+  const rawSteamIds = (config.steamAppIds ?? []).filter((id) => String(id ?? "").trim().length > 0);
+  if (rawSteamIds.length > 0 && typeof storeHelper.findByAppId === "function") {
+    const candidates = [
+      rawSteamIds.length === 1 ? rawSteamIds[0] : [...rawSteamIds]
+    ];
+    if (rawSteamIds.length === 1) {
+      const single = rawSteamIds[0];
+      const alt = typeof single === "number" ? String(single) : /^[1-9]\d*$/.test(single) ? Number(single) : void 0;
+      if (alt !== void 0)
+        candidates.push(alt);
+    }
+    for (const arg of candidates) {
+      try {
+        const found = await storeHelper.findByAppId(arg);
+        if (found?.gamePath && found.gamePath.trim()) {
+          return found.gamePath.trim();
+        }
+      } catch {
+      }
+    }
+  }
+  return void 0;
+}
+
+// extensions/DrunkenGoddessReflux/src/requirements.ts
 async function fileExists(context, filePath) {
   try {
     const stat = await context.api.util.fs.stat(filePath);
@@ -1937,9 +2013,8 @@ async function fileExists(context, filePath) {
     return false;
   }
 }
-async function findGamePath(context) {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID);
-  return game?.gamePath;
+async function findGamePath(context, queryCtx) {
+  return resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx);
 }
 function getRequirementItems() {
   return [
@@ -2023,7 +2098,7 @@ async function setupExtension(context, gamePath) {
   return getExtensionRequiredMods(context, resolved);
 }
 
-// src/index.ts
+// extensions/DrunkenGoddessReflux/src/index.ts
 function extractGamePath(input) {
   if (typeof input === "string") return input;
   if (input && typeof input === "object") {
@@ -2041,7 +2116,7 @@ async function main(context) {
     name: GAME_NAME,
     shortName: GAME_SHORT_NAME,
     executable: EXECUTABLE,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx) => findGamePath(context, queryCtx),
     requiredFiles: [EXECUTABLE, `${GAME_FOLDER}/Content/Paks`],
     setup: async (discovery) => {
       setupPath = await resolveGamePath(extractGamePath(discovery));

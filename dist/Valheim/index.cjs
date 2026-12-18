@@ -17,20 +17,20 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// index.ts
+// extensions/Valheim/index.ts
 var index_exports = {};
 __export(index_exports, {
   default: () => main
 });
 module.exports = __toCommonJS(index_exports);
 
-// src/constants.ts
+// extensions/Valheim/src/constants.ts
 var GAME_ID = 892970;
 var BEPINEX_MOD_ID = "82254";
 var typeId = (kind) => `${GAME_ID}-${kind}`;
 var PAYLOAD_FILES = ["winhttp.dll"];
 
-// src/installers.ts
+// extensions/Valheim/src/installers.ts
 var metadata = /^(manifest\.json|icon\.png|readme(?:\..*)?|changelog(?:\..*)?|license(?:\..*)?)$/i;
 var base = (p) => p.split("/").at(-1);
 var dir = (p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
@@ -197,7 +197,7 @@ var installers = [
   { kind: "plugin", priority: 50, name: "BepInEx Plugin" }
 ];
 
-// src/requirements.ts
+// extensions/Valheim/src/requirements.ts
 async function findGamePath(context) {
   return (await context.api.util.GameStoreHelper.findByAppId(GAME_ID))?.gamePath;
 }
@@ -246,7 +246,7 @@ async function getExtensionRequiredMods(context, gamePath) {
   };
 }
 
-// src/index.ts
+// extensions/Valheim/src/index.ts
 async function main(context) {
   context.registerGame({
     id: GAME_ID,
@@ -254,7 +254,7 @@ async function main(context) {
     shortName: "Valheim",
     executable: "valheim.exe",
     requiredFiles: ["valheim.exe"],
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx) => findGamePath(context, queryCtx),
     modPath: ".",
     modPathIsRelative: true,
     queryModPath: () => ".",

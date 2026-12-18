@@ -8,6 +8,11 @@
       "types": "./dist/json.d.ts",
       "import": "./dist/json.js",
       "default": "./dist/json.js"
+    },
+    "./platform": {
+      "types": "./dist/platform.d.ts",
+      "import": "./dist/platform.js",
+      "default": "./dist/platform.js"
     }
   },
   "scripts": {

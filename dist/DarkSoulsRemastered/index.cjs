@@ -45,6 +45,82 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 
+// utils/shared-utils/dist/platform.js
+function getActivePlatformContext(context) {
+  const candidate = context?.platform;
+  if (!candidate || typeof candidate !== "object")
+    return void 0;
+  if (typeof candidate.platform !== "string" || !candidate.platform.trim())
+    return void 0;
+  return candidate;
+}
+function buildStoreQueries(config, preferredPlatform) {
+  const steamQueries = (config.steamAppIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((appId) => ({ store: "steam", appId }));
+  const epicQueries = [
+    ...(config.epicCatalogNamespaces ?? []).map((ns) => String(ns).trim()).filter(Boolean).map((catalogNamespace) => ({ store: "epic", catalogNamespace })),
+    ...(config.epicAppNames ?? []).map((name) => String(name).trim()).filter(Boolean).map((appName) => ({ store: "epic", appName })),
+    ...(config.epicCatalogItemIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((catalogItemId) => ({ store: "epic", catalogItemId }))
+  ];
+  const gogQueries = (config.gogProductIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((productId) => ({ store: "gog", productId }));
+  const xboxQueries = (config.xboxPackageFamilyNames ?? []).map((id) => String(id).trim()).filter(Boolean).map((packageFamilyName) => ({ store: "xbox", packageFamilyName }));
+  const extraQueries = [...config.extraQueries ?? []];
+  if (preferredPlatform === "epic") {
+    return [...epicQueries, ...steamQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "gog") {
+    return [...gogQueries, ...steamQueries, ...epicQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "xbox") {
+    return [...xboxQueries, ...steamQueries, ...epicQueries, ...gogQueries, ...extraQueries];
+  }
+  return [...steamQueries, ...epicQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+}
+async function resolveMultiPlatformGamePath(context, config, queryContext) {
+  const injectedFromQuery = typeof queryContext?.gamePath === "string" ? queryContext.gamePath.trim() : "";
+  if (injectedFromQuery)
+    return injectedFromQuery;
+  const activeCtx = getActivePlatformContext(context);
+  const injectedFromContext = typeof activeCtx?.gamePath === "string" ? activeCtx.gamePath.trim() : "";
+  if (injectedFromContext)
+    return injectedFromContext;
+  const storeHelper = context?.api?.util?.GameStoreHelper;
+  if (!storeHelper)
+    return void 0;
+  const preferredPlatform = queryContext?.platform ?? activeCtx?.platform;
+  const queries = buildStoreQueries(config, preferredPlatform);
+  if (typeof storeHelper.findByStore === "function" && queries.length > 0) {
+    try {
+      const found = await storeHelper.findByStore(queries);
+      if (found?.gamePath && found.gamePath.trim()) {
+        return found.gamePath.trim();
+      }
+    } catch {
+    }
+  }
+  const rawSteamIds = (config.steamAppIds ?? []).filter((id) => String(id ?? "").trim().length > 0);
+  if (rawSteamIds.length > 0 && typeof storeHelper.findByAppId === "function") {
+    const candidates = [
+      rawSteamIds.length === 1 ? rawSteamIds[0] : [...rawSteamIds]
+    ];
+    if (rawSteamIds.length === 1) {
+      const single = rawSteamIds[0];
+      const alt = typeof single === "number" ? String(single) : /^[1-9]\d*$/.test(single) ? Number(single) : void 0;
+      if (alt !== void 0)
+        candidates.push(alt);
+    }
+    for (const arg of candidates) {
+      try {
+        const found = await storeHelper.findByAppId(arg);
+        if (found?.gamePath && found.gamePath.trim()) {
+          return found.gamePath.trim();
+        }
+      } catch {
+      }
+    }
+  }
+  return void 0;
+}
+
 // extensions/DarkSoulsRemastered/src/loader-config.ts
 var ME2_EXTERNAL_DLL_FRAGMENT_KEY = "heyboxMe2ExternalDlls";
 var DINPUT8_CHAIN_RELPATH = ".heybox-souls-loader/dinput8-chain.txt";
@@ -642,7 +718,7 @@ async function detectExistingLoaderNotice(context, game2, directory, state) {
   };
 }
 async function getLoaderStatus(context, game2, gamePath) {
-  const resolved = String(gamePath || (await context.api.util.GameStoreHelper.findByAppId(game2.appid))?.gamePath || "");
+  const resolved = String(gamePath || await resolveMultiPlatformGamePath(context, { steamAppIds: [game2.appid] }) || "");
   const join = context.api.util.path.join;
   const directory = resolved ? join(resolved, game2.directory) : "";
   const files = requiredLoaderFiles(game2);
@@ -756,7 +832,7 @@ function registerSoulsGame(context, game2) {
     name: game2.name,
     executable: game2.executable,
     requiredFiles: [game2.executable],
-    queryPath: async () => (await context.api.util.GameStoreHelper.findByAppId(game2.appid))?.gamePath,
+    queryPath: (queryCtx) => resolveMultiPlatformGamePath(context, { steamAppIds: [game2.appid] }, queryCtx),
     environment: { SteamAPPId: String(game2.appid) },
     details: { steamAppId: game2.appid, nexusGameDomainName: game2.nexusDomain },
     setup: (discovery) => getRequiredMods(context, game2, discovery?.path)

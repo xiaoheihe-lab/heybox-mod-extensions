@@ -79,7 +79,7 @@ function assertUniqueExtension(repoRoot, dirname, appid) {
   }
 }
 
-function copyTemplate(repoRoot, dirname, appid) {
+function copyTemplate(repoRoot, dirname, appid, { epicNamespaces = [] } = {}) {
   const templateDir = join(repoRoot, 'internal', 'template');
   const targetDir = join(repoRoot, 'extensions', dirname);
 
@@ -92,19 +92,44 @@ function copyTemplate(repoRoot, dirname, appid) {
     let content = readFileSync(join(templateDir, file), 'utf-8');
     content = content.replace(/\{\{NAME\}\}/g, packageName);
     content = content.replace(/\{\{APPID\}\}/g, appid);
+    content = content.replace(/\{\{EPIC_NAMESPACES\}\}/g, JSON.stringify(epicNamespaces));
     writeFileSync(join(targetDir, file), content, 'utf-8');
   }
 
-  writeFileSync(join(targetDir, 'manifest.json'), `${JSON.stringify({ appid }, null, 2)}\n`, 'utf-8');
+  const platforms = {
+    steam: {
+      ids: [appid],
+      support: 'full',
+      layoutGroup: 'pc-standard',
+    },
+    ...(epicNamespaces.length > 0
+      ? {
+          epic: {
+            catalogNamespaces: epicNamespaces,
+            support: 'full',
+            layoutGroup: 'pc-standard',
+          },
+        }
+      : {}),
+  };
+
+  writeFileSync(
+    join(targetDir, 'manifest.json'),
+    `${JSON.stringify({ appid, platforms }, null, 2)}\n`,
+    'utf-8',
+  );
 }
 
 function parseArgs(args) {
-  const result = {};
+  const result = { epicNamespaces: [] };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--dirname' && i + 1 < args.length) {
       result.dirname = args[++i];
     } else if (args[i] === '--appid' && i + 1 < args.length) {
       result.appid = args[++i];
+    } else if (args[i] === '--epic-namespace' && i + 1 < args.length) {
+      const value = args[++i].trim();
+      if (value) result.epicNamespaces.push(value);
     }
   }
   return result;
@@ -141,7 +166,7 @@ async function main() {
     process.exit(1);
   }
 
-  copyTemplate(repoRoot, dirname, appid);
+  copyTemplate(repoRoot, dirname, appid, { epicNamespaces: cli.epicNamespaces });
 
   const packageName = generatePackageName(dirname);
   console.log('');

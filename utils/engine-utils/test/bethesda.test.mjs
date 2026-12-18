@@ -999,3 +999,74 @@ test('registerBethesdaTools wires installMod/downloadUrl/tier and respects custo
     await fs.rm(dir, { recursive: true, force: true })
   }
 })
+
+test('Bethesda Epic platform isolates externalRoots and blocks xSE DLL plugins cleanly', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bethesda-epic-'))
+  try {
+    let registeredGame = null
+    let registeredInstallers = []
+    const epicProfile = {
+      ...FO4_PROFILE,
+      epicCatalogNamespaces: ['9c1a74145a9145ec803d7452e80819a0'],
+      scriptExtender: {
+        ...FO4_PROFILE.scriptExtender,
+        requirementModId: '138821',
+      },
+    }
+    const mockContext = {
+      platform: {
+        platform: 'epic',
+        instanceKey: 'epic',
+        gameKey: '377160',
+        gamePath: dir,
+      },
+      api: {
+        util: {
+          GameStoreHelper: {
+            findByAppId: async () => null,
+            findByStore: async () => ({ store: 'epic', appId: '9c1a74145a9145ec803d7452e80819a0', gamePath: dir }),
+          },
+        },
+      },
+      registerGame(spec) { registeredGame = spec },
+      registerModType() {},
+      registerInstaller(id, _p, _t, install) { registeredInstallers.push({ id, install }) },
+      registerLoadOrder() {},
+      registerExtensionAction() {},
+      registerExternalTool() {},
+      registerFileMerge() {},
+      registerPostInstallerAttributeExtractor() {},
+      registerAttributeExtractor() {},
+    }
+
+    const { registerBethesdaGame, createScriptExtenderRequirementSupport, createBethesdaModTypeIds } = await import('../dist/bethesda/index.js')
+    registerBethesdaGame(mockContext, epicProfile)
+
+    assert.ok(registeredGame, 'should register game')
+    assert.deepEqual(
+      registeredGame.externalRoots.map((r) => r.subPath),
+      ['Fallout4 EPIC', 'Fallout4 EPIC'],
+      'Epic instance must only register EPIC external roots',
+    )
+    assert.equal(registeredGame.localModFeatures, undefined, 'Epic instance should not pin F4SE prerequisite badge')
+    assert.equal(await registeredGame.queryPath({ platform: 'epic', gamePath: dir }), dir)
+
+    const modTypes = createBethesdaModTypeIds(epicProfile.steamAppId)
+    const epicReq = createScriptExtenderRequirementSupport(
+      { ...epicProfile, activeStoreOverride: 'epic' },
+      modTypes,
+      async () => dir,
+    )
+    assert.deepEqual(epicReq.getLocalModFeatures(), [])
+    const reqStatus = await epicReq.getRequiredMods(dir)
+    assert.equal(reqStatus.unsupportedPlatform, 'epic')
+    assert.deepEqual(reqStatus.requirements, [])
+
+    await assert.rejects(
+      () => epicReq.assertInstalledForInstructions([{ type: 'copy', destination: 'Data/F4SE/Plugins/Buffout4.dll' }]),
+      (err) => err?.code === 'EXTENSION_PLATFORM_UNSUPPORTED' && /Epic/.test(String(err?.message)),
+    )
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})

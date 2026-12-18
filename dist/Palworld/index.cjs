@@ -17,14 +17,14 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// index.ts
+// extensions/Palworld/index.ts
 var index_exports = {};
 __export(index_exports, {
   default: () => src_default
 });
 module.exports = __toCommonJS(index_exports);
 
-// src/constants.ts
+// extensions/Palworld/src/constants.ts
 var GAME_ID = 1623730;
 var GAME_NAME = "Palworld";
 var EXECUTABLE = "Palworld.exe";
@@ -62,7 +62,83 @@ var MOD_TYPE_PRIORITY = {
   pak: 90
 };
 
-// src/requirements.ts
+// utils/shared-utils/dist/platform.js
+function getActivePlatformContext(context) {
+  const candidate = context?.platform;
+  if (!candidate || typeof candidate !== "object")
+    return void 0;
+  if (typeof candidate.platform !== "string" || !candidate.platform.trim())
+    return void 0;
+  return candidate;
+}
+function buildStoreQueries(config, preferredPlatform) {
+  const steamQueries = (config.steamAppIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((appId) => ({ store: "steam", appId }));
+  const epicQueries = [
+    ...(config.epicCatalogNamespaces ?? []).map((ns) => String(ns).trim()).filter(Boolean).map((catalogNamespace) => ({ store: "epic", catalogNamespace })),
+    ...(config.epicAppNames ?? []).map((name) => String(name).trim()).filter(Boolean).map((appName) => ({ store: "epic", appName })),
+    ...(config.epicCatalogItemIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((catalogItemId) => ({ store: "epic", catalogItemId }))
+  ];
+  const gogQueries = (config.gogProductIds ?? []).map((id) => String(id).trim()).filter(Boolean).map((productId) => ({ store: "gog", productId }));
+  const xboxQueries = (config.xboxPackageFamilyNames ?? []).map((id) => String(id).trim()).filter(Boolean).map((packageFamilyName) => ({ store: "xbox", packageFamilyName }));
+  const extraQueries = [...config.extraQueries ?? []];
+  if (preferredPlatform === "epic") {
+    return [...epicQueries, ...steamQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "gog") {
+    return [...gogQueries, ...steamQueries, ...epicQueries, ...xboxQueries, ...extraQueries];
+  }
+  if (preferredPlatform === "xbox") {
+    return [...xboxQueries, ...steamQueries, ...epicQueries, ...gogQueries, ...extraQueries];
+  }
+  return [...steamQueries, ...epicQueries, ...gogQueries, ...xboxQueries, ...extraQueries];
+}
+async function resolveMultiPlatformGamePath(context, config, queryContext) {
+  const injectedFromQuery = typeof queryContext?.gamePath === "string" ? queryContext.gamePath.trim() : "";
+  if (injectedFromQuery)
+    return injectedFromQuery;
+  const activeCtx = getActivePlatformContext(context);
+  const injectedFromContext = typeof activeCtx?.gamePath === "string" ? activeCtx.gamePath.trim() : "";
+  if (injectedFromContext)
+    return injectedFromContext;
+  const storeHelper = context?.api?.util?.GameStoreHelper;
+  if (!storeHelper)
+    return void 0;
+  const preferredPlatform = queryContext?.platform ?? activeCtx?.platform;
+  const queries = buildStoreQueries(config, preferredPlatform);
+  if (typeof storeHelper.findByStore === "function" && queries.length > 0) {
+    try {
+      const found = await storeHelper.findByStore(queries);
+      if (found?.gamePath && found.gamePath.trim()) {
+        return found.gamePath.trim();
+      }
+    } catch {
+    }
+  }
+  const rawSteamIds = (config.steamAppIds ?? []).filter((id) => String(id ?? "").trim().length > 0);
+  if (rawSteamIds.length > 0 && typeof storeHelper.findByAppId === "function") {
+    const candidates = [
+      rawSteamIds.length === 1 ? rawSteamIds[0] : [...rawSteamIds]
+    ];
+    if (rawSteamIds.length === 1) {
+      const single = rawSteamIds[0];
+      const alt = typeof single === "number" ? String(single) : /^[1-9]\d*$/.test(single) ? Number(single) : void 0;
+      if (alt !== void 0)
+        candidates.push(alt);
+    }
+    for (const arg of candidates) {
+      try {
+        const found = await storeHelper.findByAppId(arg);
+        if (found?.gamePath && found.gamePath.trim()) {
+          return found.gamePath.trim();
+        }
+      } catch {
+      }
+    }
+  }
+  return void 0;
+}
+
+// extensions/Palworld/src/requirements.ts
 async function fileExists(context, filePath) {
   try {
     const stat = await context.api.util.fs.stat(filePath);
@@ -71,9 +147,13 @@ async function fileExists(context, filePath) {
     return false;
   }
 }
-async function findGamePath(context) {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID);
-  return game?.gamePath;
+var EPIC_CATALOG_NAMESPACES = ["a5b2e2249c8f4d059785a9adf91fc479"];
+async function findGamePath(context, queryCtx) {
+  return resolveMultiPlatformGamePath(
+    context,
+    { steamAppIds: [GAME_ID], epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES },
+    queryCtx
+  );
 }
 function requirement(key, name, modId, modType) {
   return {
@@ -122,7 +202,7 @@ async function getExtensionRequiredMods(context, gamePath) {
   };
 }
 
-// src/paths.ts
+// extensions/Palworld/src/paths.ts
 var path = require("path");
 function normalizeArchivePath(filePath) {
   return String(filePath || "").replace(/\\/g, "/").replace(/^\/+/, "");
@@ -163,7 +243,7 @@ function stripKnownTopWrapper(files, predicate) {
   return common;
 }
 
-// src/ue4ss.ts
+// extensions/Palworld/src/ue4ss.ts
 var fs = require("fs");
 var path2 = require("path");
 function getOverridesModsFolderPath(settings) {
@@ -219,7 +299,7 @@ async function getUe4ssModsPath(context, gamePath) {
   }
 }
 
-// src/luaModsFile.ts
+// extensions/Palworld/src/luaModsFile.ts
 var path3 = require("path");
 var STATE_FILE = ".heybox-palworld-lua-mods.json";
 async function pathExists(filePath) {
@@ -337,7 +417,7 @@ function registerLuaModsFileHooks(context) {
   }
 }
 
-// src/pak.ts
+// extensions/Palworld/src/pak.ts
 var path4 = require("path");
 var BLUEPRINT_SEGMENT = "mods";
 var MAX_BUFFER = 10 * 1024 * 1024;
@@ -396,7 +476,7 @@ async function listPak(context, gamePath, pakPath) {
   });
 }
 
-// src/installers.ts
+// extensions/Palworld/src/installers.ts
 function hasBaseName(files, name) {
   const lower = name.toLowerCase();
   return files.some((file) => archiveBaseName(file).toLowerCase() === lower);
@@ -576,7 +656,7 @@ function installRoot(files) {
   return { instructions };
 }
 
-// src/modTypes.ts
+// extensions/Palworld/src/modTypes.ts
 function isPalworld(gameId) {
   return Number(gameId) === GAME_ID;
 }
@@ -608,14 +688,14 @@ function registerPalworldModTypes(context) {
   context.registerInstaller(MOD_TYPE_PAK, 40, testPak, (files, stagingPath, options) => installPak(context, files, stagingPath, options));
 }
 
-// src/index.ts
+// extensions/Palworld/src/index.ts
 async function main(context) {
   context.registerGame({
     id: GAME_ID,
     name: GAME_NAME,
     shortName: GAME_NAME,
     executable: EXECUTABLE,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx) => findGamePath(context, queryCtx),
     requiredFiles: [EXECUTABLE],
     setup: async (discovery) => getExtensionRequiredMods(context, String(discovery?.path || "")),
     environment: {

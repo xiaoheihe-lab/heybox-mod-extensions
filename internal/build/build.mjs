@@ -62,8 +62,50 @@ function readApiVersion(projectDir) {
   return apiVersion;
 }
 
+const VALID_SUPPORT_LEVELS = new Set(['full', 'partial', 'unverified', 'unsupported']);
+const VALID_DEPLOYMENT_MODES = new Set(['auto', 'hardlink', 'copy']);
+
+function validateStringArrayField(values, fieldName, sourcePath) {
+  if (values === undefined) return;
+  if (!Array.isArray(values) || values.some((item) => typeof item !== 'string' || !item.trim())) {
+    throw new Error(`Invalid "${fieldName}" in ${sourcePath}: expected an array of non-empty strings`);
+  }
+}
+
+function validatePlatforms(platforms, sourcePath) {
+  if (platforms === undefined) return;
+  if (!platforms || typeof platforms !== 'object' || Array.isArray(platforms)) {
+    throw new Error(`Invalid "platforms" in ${sourcePath}: expected an object`);
+  }
+  for (const [platformKey, entry] of Object.entries(platforms)) {
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(platformKey)) {
+      throw new Error(`Invalid platform key "${platformKey}" in ${sourcePath}`);
+    }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new Error(`Invalid "platforms.${platformKey}" in ${sourcePath}: expected an object`);
+    }
+    if (entry.support !== undefined && !VALID_SUPPORT_LEVELS.has(entry.support)) {
+      throw new Error(`Invalid "platforms.${platformKey}.support" in ${sourcePath}: ${entry.support}`);
+    }
+    if (entry.deploymentMode !== undefined && !VALID_DEPLOYMENT_MODES.has(entry.deploymentMode)) {
+      throw new Error(`Invalid "platforms.${platformKey}.deploymentMode" in ${sourcePath}: ${entry.deploymentMode}`);
+    }
+    validateStringArrayField(entry.ids, `platforms.${platformKey}.ids`, sourcePath);
+    validateStringArrayField(entry.catalogNamespaces, `platforms.${platformKey}.catalogNamespaces`, sourcePath);
+    validateStringArrayField(entry.appNames, `platforms.${platformKey}.appNames`, sourcePath);
+    validateStringArrayField(entry.catalogItemIds, `platforms.${platformKey}.catalogItemIds`, sourcePath);
+    validateStringArrayField(entry.packageFamilyNames, `platforms.${platformKey}.packageFamilyNames`, sourcePath);
+    validateStringArrayField(entry.limitations, `platforms.${platformKey}.limitations`, sourcePath);
+  }
+}
+
 function readOutputManifest(projectDir) {
+  const manifestPath = join(projectDir, 'manifest.json');
   const manifest = readManifestJson(projectDir);
+  if (manifest.heybox_appid !== undefined) {
+    validateAppId(manifest.heybox_appid, manifestPath);
+  }
+  validatePlatforms(manifest.platforms, manifestPath);
   return {
     ...manifest,
     appid: readAppId(projectDir),
@@ -87,21 +129,50 @@ function listExtensionProjects(repoRoot) {
 
 function assertUniqueAppIds(repoRoot) {
   const byAppId = new Map();
+  const byPlatformKey = new Map();
 
   for (const projectDir of listExtensionProjects(repoRoot)) {
+    const manifestPath = join(projectDir, 'manifest.json');
+    const manifest = readManifestJson(projectDir);
     const appid = readAppId(projectDir);
     const extensionName = readExtensionName(projectDir);
     const existing = byAppId.get(appid) ?? [];
     existing.push(extensionName);
     byAppId.set(appid, existing);
+
+    validatePlatforms(manifest.platforms, manifestPath);
+    if (manifest.platforms && typeof manifest.platforms === 'object') {
+      const registerPlatformId = (bucket, id) => {
+        const clean = String(id || '').trim().toLowerCase();
+        if (!clean) return;
+        const key = `${bucket}:${clean}`;
+        const list = byPlatformKey.get(key) ?? [];
+        if (!list.includes(extensionName)) list.push(extensionName);
+        byPlatformKey.set(key, list);
+      };
+      for (const [platform, cfg] of Object.entries(manifest.platforms)) {
+        if (!cfg || typeof cfg !== 'object') continue;
+        for (const id of cfg.ids ?? []) registerPlatformId(`${platform}:id`, id);
+        for (const ns of cfg.catalogNamespaces ?? []) registerPlatformId(`${platform}:namespace`, ns);
+        for (const appName of cfg.appNames ?? []) registerPlatformId(`${platform}:appName`, appName);
+        for (const itemId of cfg.catalogItemIds ?? []) registerPlatformId(`${platform}:itemId`, itemId);
+        for (const pfn of cfg.packageFamilyNames ?? []) registerPlatformId(`${platform}:pfn`, pfn);
+      }
+    }
   }
 
   const duplicates = [...byAppId.entries()]
     .filter(([, extensionNames]) => extensionNames.length > 1)
     .map(([appid, extensionNames]) => `${appid}: ${extensionNames.join(', ')}`);
 
-  if (duplicates.length > 0) {
-    throw new Error(`Duplicate appid detected. Refusing to build:\n${duplicates.join('\n')}`);
+  const platformDuplicates = [...byPlatformKey.entries()]
+    .filter(([, extensionNames]) => extensionNames.length > 1)
+    .map(([key, extensionNames]) => `${key}: ${extensionNames.join(', ')}`);
+
+  if (duplicates.length > 0 || platformDuplicates.length > 0) {
+    throw new Error(
+      `Duplicate appid/platform identifier detected. Refusing to build:\n${[...duplicates, ...platformDuplicates].join('\n')}`
+    );
   }
 }
 

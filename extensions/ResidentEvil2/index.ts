@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 import type { IExtensionContext } from 'heybox-mod-api'
 import {
   installReEngineAutorun,
@@ -28,9 +29,8 @@ const MOD_TYPE_PLUGINS = `${GAME_ID}-plugins`
 const MOD_TYPE_NATIVES = `${GAME_ID}-natives`
 const MOD_TYPE_PAK = `${GAME_ID}-pak`
 
-async function findGame(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  return game?.gamePath
+async function findGame(context: IExtensionContext, queryCtx?: ExtensionQueryPathContext): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx)
 }
 
 async function fileExists(context: IExtensionContext, filePath: string): Promise<boolean> {
@@ -143,7 +143,7 @@ async function main(context: IExtensionContext): Promise<boolean> {
     id: GAME_ID,
     name: GAME_NAME,
     executable: EXECUTABLE,
-    queryPath: () => findGame(context),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => findGame(context, queryCtx),
     requiredFiles: [EXECUTABLE],
     setup: async (discovery: any) => getReframeworkStatus(context, String(discovery?.path || '')),
     environment: { SteamAPPId: String(GAME_ID) },

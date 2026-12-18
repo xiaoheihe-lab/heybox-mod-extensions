@@ -1,3 +1,4 @@
+import { resolveMultiPlatformGamePath, type ExtensionQueryPathContext } from '@heybox-mod-extensions/shared-utils/platform'
 import fs from 'fs'
 import path from 'path'
 import type { IExtensionContext } from 'heybox-mod-api'
@@ -124,10 +125,10 @@ async function discoverExtensions(context: IExtensionContext, files: ArchiveFile
   return extensions
 }
 
-async function findGamePath(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  if (!game?.gamePath || !fs.existsSync(path.join(game.gamePath, EXECUTABLE))) return undefined
-  return game.gamePath
+async function findGamePath(context: IExtensionContext, queryCtx?: ExtensionQueryPathContext): Promise<string | undefined> {
+  const gamePath = await resolveMultiPlatformGamePath(context, { steamAppIds: [GAME_ID] }, queryCtx)
+  if (!gamePath || !fs.existsSync(path.join(gamePath, EXECUTABLE))) return undefined
+  return gamePath
 }
 
 export async function installX4Mod(context: IExtensionContext, files: string[], stagingPath?: string, options?: InstallOptions) {
@@ -262,7 +263,7 @@ async function main(context: IExtensionContext): Promise<boolean> {
     requiredFiles: [EXECUTABLE],
     modPath: MOD_PATH,
     modPathIsRelative: true,
-    queryPath: () => findGamePath(context),
+    queryPath: (queryCtx?: ExtensionQueryPathContext) => findGamePath(context, queryCtx),
     queryModPath: () => MOD_PATH,
     mergeMods: true,
     requiresCleanup: true,

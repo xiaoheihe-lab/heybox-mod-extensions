@@ -1,5 +1,9 @@
 import type { IExtensionContext, LocalModFeature } from 'heybox-mod-api'
 import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
+import {
   BINARIES_PATH,
   GAME_ID,
   LOGIC_MODS_PATH,
@@ -35,9 +39,17 @@ async function pathExists(
   }
 }
 
-export async function findGamePath(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  return game?.gamePath
+const EPIC_CATALOG_NAMESPACES = ['8d51845827ea4ad0a117cefd9eb23bd2'] as const
+
+export async function findGamePath(
+  context: IExtensionContext,
+  queryCtx?: ExtensionQueryPathContext,
+): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(
+    context,
+    { steamAppIds: [GAME_ID], epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES },
+    queryCtx,
+  )
 }
 
 /**

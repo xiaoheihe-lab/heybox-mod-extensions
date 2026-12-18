@@ -1,4 +1,20 @@
 {
   "appid": "233860",
-  "api_version": "1.8.0"
+  "api_version": "2.0.0",
+  "platforms": {
+    "steam": {
+      "ids": [
+        "233860"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    },
+    "epic": {
+      "catalogNamespaces": [
+        "ef2ca9fad90049ffa89aad61bd203b61"
+      ],
+      "support": "full",
+      "layoutGroup": "pc-standard"
+    }
+  }
 }

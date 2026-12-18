@@ -1,5 +1,9 @@
 import type { IExtensionContext } from 'heybox-mod-api'
 import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
+import {
   GAME_ID,
   MOD_TYPE_SIGNATURE_BYPASS,
   MOD_TYPE_UE4SS,
@@ -74,9 +78,17 @@ async function findFileRecursively(
   return false
 }
 
-export async function findGamePath(context: IExtensionContext): Promise<string | undefined> {
-  const game = await context.api.util.GameStoreHelper.findByAppId(GAME_ID)
-  return game?.gamePath
+const EPIC_CATALOG_NAMESPACES = ['0e548758b82a4be785f435cedf306130'] as const
+
+export async function findGamePath(
+  context: IExtensionContext,
+  queryCtx?: ExtensionQueryPathContext,
+): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(
+    context,
+    { steamAppIds: [GAME_ID], epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES },
+    queryCtx,
+  )
 }
 
 function requirement(key: string, name: string, modId: string, modType: string) {

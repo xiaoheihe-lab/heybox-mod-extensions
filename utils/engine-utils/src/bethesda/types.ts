@@ -120,6 +120,14 @@ export interface BethesdaStoreFolderOverride {
 
 export interface BethesdaGameProfile {
   steamAppId: number
+  /** 可选 Epic Games Store CatalogNamespace 列表（与宿主 `epic` 源对齐）。 */
+  epicCatalogNamespaces?: string[]
+  /** 可选 Epic Games Store AppName 列表。 */
+  epicAppNames?: string[]
+  /** 明确不支持脚本扩展（如 SKSE64 / F4SE）的平台列表；默认 ['epic', 'xbox']。 */
+  unsupportedScriptExtenderPlatforms?: BethesdaStore[]
+  /** 内部派生字段：当前运行实例明确绑定的商店平台（优先于目录特征嗅探）。 */
+  activeStoreOverride?: BethesdaStore
   name: string
   shortName: string
   nexusGameDomainName: string
@@ -263,6 +271,29 @@ export interface BethesdaLoadOrderRegistration {
   onDidDeploy?(entries: BethesdaLoadOrderEntry[], context: BethesdaLoadOrderContext): void | Promise<void>
 }
 
+export interface BethesdaGameLaunchHookRegistration {
+  id: string
+  title: string
+  description: string
+  stage: 'before-launch' | 'after-exit'
+  defaultEnabled?: boolean
+  order?: number
+  platforms?: string[]
+  run(context: {
+    readonly appid: number
+    readonly platform: string
+    readonly instanceKey: string
+    readonly gamePath: string
+    readonly mods: LoadOrderModSnapshot[]
+    readonly stage: 'before-launch' | 'after-exit'
+    readonly outcome?: {
+      readonly reason: 'exited' | 'stopped' | 'terminated' | 'failed'
+      readonly endedAt?: string
+      readonly durationMs?: number
+    }
+  }): Promise<void> | void
+}
+
 export type BethesdaRuntime = IExtensionContext & {
   registerLoadOrder(registration: BethesdaLoadOrderRegistration): void
   registerFileMerge?(registration: {
@@ -271,6 +302,7 @@ export type BethesdaRuntime = IExtensionContext & {
     merge(context: BethesdaMergeContext): BethesdaMergeResult | Promise<BethesdaMergeResult>
   }): void
   registerModTool?(registration: BethesdaModToolRegistration): void
+  registerGameLaunchHook?(registration: BethesdaGameLaunchHookRegistration): void
 }
 
 export interface BethesdaModTypeIds {

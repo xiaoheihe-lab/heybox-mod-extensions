@@ -6,6 +6,8 @@ import {
 
 export const FALLOUT4_PROFILE: BethesdaGameProfile = {
   steamAppId: 377160,
+  epicCatalogNamespaces: ['9c1a74145a9145ec803d7452e80819a0'],
+  unsupportedScriptExtenderPlatforms: ['epic', 'xbox'],
   name: 'Fallout 4',
   shortName: 'Fallout 4',
   nexusGameDomainName: 'fallout4',

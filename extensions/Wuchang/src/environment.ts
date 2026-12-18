@@ -1,11 +1,24 @@
 import type { IExtensionContext } from 'heybox-mod-api'
+import {
+  resolveMultiPlatformGamePath,
+  type ExtensionQueryPathContext,
+} from '@heybox-mod-extensions/shared-utils/platform'
 import { binariesPath, GAME_ID, typeId, UE4SS_REQUIREMENT_MOD_ID, type StoreLayout } from './constants'
 
 export async function exists(context: IExtensionContext, path: string): Promise<boolean> {
   try { return Boolean((await context.api.util.fs.stat(path))?.isFile) } catch { return false }
 }
-export async function findGamePath(context: IExtensionContext): Promise<string | undefined> {
-  return (await context.api.util.GameStoreHelper.findByAppId(GAME_ID))?.gamePath
+const EPIC_CATALOG_NAMESPACES = ['08d6df03616c42388556ce5fc1366d3d'] as const
+
+export async function findGamePath(
+  context: IExtensionContext,
+  queryCtx?: ExtensionQueryPathContext,
+): Promise<string | undefined> {
+  return resolveMultiPlatformGamePath(
+    context,
+    { steamAppIds: [GAME_ID], epicCatalogNamespaces: EPIC_CATALOG_NAMESPACES },
+    queryCtx,
+  )
 }
 export async function detectLayout(context: IExtensionContext, gamePath: string): Promise<StoreLayout> {
   return gamePath && await exists(context, context.api.util.path.join(gamePath, 'gamelaunchhelper.exe')) ? 'WinGDK' : 'Win64'
