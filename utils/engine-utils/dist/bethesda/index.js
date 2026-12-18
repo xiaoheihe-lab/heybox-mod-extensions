@@ -3,6 +3,7 @@ import { registerBethesdaInstallers } from './installers.js';
 import { registerBethesdaLoadOrder } from './loadOrder.js';
 import { discoverBethesdaGamePath, normalizeBethesdaStore } from './paths.js';
 import { createScriptExtenderRequirementSupport } from './requirements.js';
+import { registerBethesdaLaunchHooks } from './launchHooks.js';
 import { registerBethesdaTools } from './tools.js';
 import { createBethesdaModTypeIds, } from './types.js';
 function buildBethesdaExternalRoots(profile, activeStore) {
@@ -92,6 +93,7 @@ export function registerBethesdaGame(context, profile) {
     });
     const loadOrderController = registerBethesdaLoadOrder(runtime, scopedProfile, modTypes, resolveGamePath);
     registerBethesdaTools(runtime, scopedProfile, resolveGamePath, loadOrderController);
+    registerBethesdaLaunchHooks(runtime, scopedProfile, resolveGamePath, loadOrderController);
     return true;
 }
 export * from './types.js';
@@ -105,4 +107,5 @@ export * from './plugins.js';
 export * from './loadOrder.js';
 export * from './installers.js';
 export * from './requirements.js';
+export * from './launchHooks.js';
 export * from './tools.js';

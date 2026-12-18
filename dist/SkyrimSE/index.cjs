@@ -3933,6 +3933,58 @@ function createScriptExtenderRequirementSupport(profile, modTypes, resolveGamePa
   };
 }
 
+// utils/engine-utils/dist/bethesda/launchHooks.js
+var BETHESDA_LAUNCH_HOOK_IDS = {
+  archiveInvalidation: "bethesda-archive-invalidation",
+  loadOrderDeploy: "bethesda-load-order-deploy",
+  loadOrderSyncAfterExit: "bethesda-load-order-sync-after-exit"
+};
+function registerBethesdaLaunchHooks(runtime, profile, resolveGamePath, loadOrderController) {
+  if (typeof runtime.registerGameLaunchHook !== "function")
+    return;
+  runtime.registerGameLaunchHook({
+    id: BETHESDA_LAUNCH_HOOK_IDS.archiveInvalidation,
+    title: "\u6821\u9A8C INI \u5BBD\u677E\u6587\u4EF6\u52A0\u8F7D\u4E0E\u539F\u7248\u5F52\u6863\u65F6\u95F4",
+    description: `\u6E38\u620F\u542F\u52A8\u524D\u81EA\u52A8\u68C0\u67E5\u5E76\u8865\u9F50 ${profile.archiveInvalidationIni} \u7684\u5BBD\u677E\u6587\u4EF6\u52A0\u8F7D\u914D\u7F6E\uFF0C\u540C\u65F6\u6821\u51C6\u539F\u7248 ${profile.archiveExtension} \u5F52\u6863\u65F6\u95F4\u6233\uFF0C\u907F\u514D\u8D34\u56FE\u4E0E\u811A\u672C\u6A21\u7EC4\u4E0D\u751F\u6548\u3002`,
+    stage: "before-launch",
+    defaultEnabled: true,
+    order: 10,
+    run: async (ctx) => {
+      const gamePath = ctx.gamePath || await resolveGamePath();
+      if (!gamePath)
+        return;
+      await ensureBethesdaArchiveInvalidation(profile, gamePath);
+      await backdateVanillaArchives(profile, gamePath);
+    }
+  });
+  runtime.registerGameLaunchHook({
+    id: BETHESDA_LAUNCH_HOOK_IDS.loadOrderDeploy,
+    title: "\u540C\u6B65\u63D2\u4EF6\u52A0\u8F7D\u987A\u5E8F\uFF08plugins.txt\uFF09",
+    description: "\u6E38\u620F\u542F\u52A8\u524D\u81EA\u52A8\u5C06\u5F53\u524D\u5DF2\u542F\u7528\u7684 ESP/ESM/ESL \u6A21\u7EC4\u6392\u5E8F\u5199\u5165 plugins.txt\uFF0C\u9632\u6B62\u6E38\u620F\u542F\u52A8\u5668\u6216\u5916\u90E8\u5DE5\u5177\u6539\u52A8\u5BFC\u81F4\u6392\u5E8F\u5931\u6548\u3002",
+    stage: "before-launch",
+    defaultEnabled: true,
+    order: 20,
+    run: async () => {
+      await runtime.api.loadOrder.deploy(BETHESDA_LOAD_ORDER_PROVIDER_ID);
+    }
+  });
+  runtime.registerGameLaunchHook({
+    id: BETHESDA_LAUNCH_HOOK_IDS.loadOrderSyncAfterExit,
+    title: "\u9000\u51FA\u540E\u56DE\u8BFB\u63D2\u4EF6\u52A0\u8F7D\u987A\u5E8F",
+    description: "\u6E38\u620F\u9000\u51FA\u540E\u81EA\u52A8\u4ECE\u672C\u5730 plugins.txt \u540C\u6B65\u56DE\u8BFB\u987A\u5E8F\u53D8\u5316\uFF08\u4F8B\u5982\u5728\u6E38\u620F\u5185\u6A21\u7EC4\u83DC\u5355\u8C03\u6574\u8FC7\u6392\u5E8F\uFF09\uFF0C\u4FDD\u6301\u7BA1\u7406\u5668\u72B6\u6001\u4E00\u81F4\u3002",
+    stage: "after-exit",
+    defaultEnabled: true,
+    order: 10,
+    run: async () => {
+      if (loadOrderController) {
+        await loadOrderController.syncFromDisk();
+      } else {
+        await runtime.api.loadOrder.deploy(BETHESDA_LOAD_ORDER_PROVIDER_ID);
+      }
+    }
+  });
+}
+
 // utils/engine-utils/dist/bethesda/tools.js
 var import_node_path11 = __toESM(require("node:path"), 1);
 var BETHESDA_ENABLE_ARCHIVE_INVALIDATION_ACTION = "enableBethesdaArchiveInvalidation";
@@ -4214,6 +4266,7 @@ function registerBethesdaGame(context, profile) {
   });
   const loadOrderController = registerBethesdaLoadOrder(runtime, scopedProfile, modTypes, resolveGamePath);
   registerBethesdaTools(runtime, scopedProfile, resolveGamePath, loadOrderController);
+  registerBethesdaLaunchHooks(runtime, scopedProfile, resolveGamePath, loadOrderController);
   return true;
 }
 

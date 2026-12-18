@@ -271,6 +271,29 @@ export interface BethesdaLoadOrderRegistration {
   onDidDeploy?(entries: BethesdaLoadOrderEntry[], context: BethesdaLoadOrderContext): void | Promise<void>
 }
 
+export interface BethesdaGameLaunchHookRegistration {
+  id: string
+  title: string
+  description: string
+  stage: 'before-launch' | 'after-exit'
+  defaultEnabled?: boolean
+  order?: number
+  platforms?: string[]
+  run(context: {
+    readonly appid: number
+    readonly platform: string
+    readonly instanceKey: string
+    readonly gamePath: string
+    readonly mods: LoadOrderModSnapshot[]
+    readonly stage: 'before-launch' | 'after-exit'
+    readonly outcome?: {
+      readonly reason: 'exited' | 'stopped' | 'terminated' | 'failed'
+      readonly endedAt?: string
+      readonly durationMs?: number
+    }
+  }): Promise<void> | void
+}
+
 export type BethesdaRuntime = IExtensionContext & {
   registerLoadOrder(registration: BethesdaLoadOrderRegistration): void
   registerFileMerge?(registration: {
@@ -279,6 +302,7 @@ export type BethesdaRuntime = IExtensionContext & {
     merge(context: BethesdaMergeContext): BethesdaMergeResult | Promise<BethesdaMergeResult>
   }): void
   registerModTool?(registration: BethesdaModToolRegistration): void
+  registerGameLaunchHook?(registration: BethesdaGameLaunchHookRegistration): void
 }
 
 export interface BethesdaModTypeIds {

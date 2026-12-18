@@ -16,6 +16,7 @@ function createMockContext(gamePath) {
     loadOrders: new Map(),
     fileMergers: [],
     tools: new Map(),
+    launchHooks: new Map(),
     actions: new Map(),
     deployedLoadOrders: [],
   }
@@ -47,6 +48,7 @@ function createMockContext(gamePath) {
     registerLoadOrder: (reg) => { state.loadOrders.set(reg.id, reg) },
     registerFileMerge: (reg) => { state.fileMergers.push(reg) },
     registerModTool: (reg) => { state.tools.set(reg.id, reg) },
+    registerGameLaunchHook: (reg) => { state.launchHooks.set(reg.id, reg) },
     registerExtensionAction: (_gameId, name, fn) => { state.actions.set(name, fn) },
   }
   return { context, state }
@@ -164,6 +166,34 @@ test('Fallout 4 extension registers game, installers, load order, INI merger, an
     const f4seStatus = await state.tools.get('f4se').status({ gamePath, mods: [] })
     assert.equal(f4seStatus.installed, false)
     assert.equal(f4seStatus.archiveInvalidationEnabled, true)
+
+    // Launch hooks registered by Bethesda engine-utils (before-launch + after-exit, defaultEnabled = true)
+    assert.deepEqual([...state.launchHooks.keys()], [
+      'bethesda-archive-invalidation',
+      'bethesda-load-order-deploy',
+      'bethesda-load-order-sync-after-exit',
+    ])
+    const iniHook = state.launchHooks.get('bethesda-archive-invalidation')
+    assert.equal(iniHook.stage, 'before-launch')
+    assert.equal(iniHook.defaultEnabled, true)
+    assert.match(iniHook.description, /Fallout4Custom\.ini/)
+    assert.match(iniHook.description, /\.ba2/)
+
+    // Wipe Fallout4Custom.ini and verify before-launch hook restores it
+    const iniPath = path.join(dir, 'Docs', 'My Games', 'Fallout4', 'Fallout4Custom.ini')
+    await fs.rm(iniPath, { force: true })
+    await iniHook.run({ appid: 377160, platform: 'steam', instanceKey: 'steam', gamePath, mods: [], stage: 'before-launch' })
+    const restoredIni = await fs.readFile(iniPath, 'utf8')
+    assert.match(restoredIni, /bInvalidateOlderFiles=1/)
+
+    const deployHook = state.launchHooks.get('bethesda-load-order-deploy')
+    assert.equal(deployHook.stage, 'before-launch')
+    await deployHook.run({ appid: 377160, platform: 'steam', instanceKey: 'steam', gamePath, mods: [], stage: 'before-launch' })
+    assert.equal(state.deployedLoadOrders.includes('bethesda-plugins'), true)
+
+    const syncAfterExitHook = state.launchHooks.get('bethesda-load-order-sync-after-exit')
+    assert.equal(syncAfterExitHook.stage, 'after-exit')
+    assert.equal(syncAfterExitHook.defaultEnabled, true)
   } finally {
     if (oldDocs === undefined) delete process.env.FALLOUT4_DOCUMENTS_ROOT
     else process.env.FALLOUT4_DOCUMENTS_ROOT = oldDocs
